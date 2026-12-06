@@ -12,14 +12,14 @@ a{color:#2B45B8}a:hover{color:#1B2455}
 <div style="width: 880px; height: 700px; box-sizing: border-box; background: #F7F8FA; color: #151A2D; font-size: 13px; padding: 40px; display: flex; flex-direction: column; gap: 22px;">
   <div style="display: flex; flex-direction: column; gap: 4px;">
     <h2 style="margin: 0; font-size: 15px; font-weight: 600;">agent 拿着 Key 对真实接口验证到通过，再把配置放进剪贴板</h2>
-    <p style="margin: 0; font-size: 12px; color: #626978;">检查循环发生在 agent 一侧。简道翻译只收一份已验证的配置，不需要回传结果的通道。</p>
+    <p style="margin: 0; font-size: 12px; color: #626978;">检查循环发生在 agent 一侧。Ciallo Yomi只收一份已验证的配置，不需要回传结果的通道。</p>
   </div>
   <div style="background: #151A2D; color: #E6E8EF; border-radius: 12px; padding: 16px 18px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 19px; display: flex; flex-direction: column; gap: 2px;">
     <div><span style="color: #FF7A5C;">&gt;</span> [粘贴“复制给 agent 的说明”的内容] 我用 DeepSeek，Key 在 ~/.secrets/deepseek</div>
     <div style="color: #9097A6;">读取 docs/agent-setup.md … KEY=$(cat ~/.secrets/deepseek)，不打印</div>
     <div style="color: #9097A6;">curl api.deepseek.com/chat/completions  model=deepseek-flash  body.thinking.type=disabled  → 成功</div>
     <div style="color: #9097A6;">jq -n --arg k "$KEY" '{ type: "deepseek", apiKey: $k, model: "deepseek-flash", … }' | pbcopy</div>
-    <div style="margin-top: 6px;">已验证并复制到剪贴板。打开简道翻译设置页，在“翻译服务”里点“修改”（未配置时输入框已经在那里），粘贴，点“应用”。</div>
+    <div style="margin-top: 6px;">已验证并复制到剪贴板。打开Ciallo Yomi设置页，在“翻译服务”里点“修改”（未配置时输入框已经在那里），粘贴，点“应用”。</div>
   </div>
   <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: stretch;">
     <div style="border: 1px solid #E3E6EC; border-radius: 12px; background: #FFFFFF; padding: 14px; display: flex; flex-direction: column; gap: 6px;">
@@ -38,13 +38,13 @@ a{color:#2B45B8}a:hover{color:#1B2455}
       <div style="font-size: 12px; color: #626978; line-height: 17px;">只含翻译服务本身的字段。用 jq 生成 JSON 写入剪贴板，Key 不出现在 agent 的输出里。不走 URL，因为浏览器历史会记下完整地址。</div>
     </div>
     <div style="border: 1px solid #E3E6EC; border-radius: 12px; background: #FFFFFF; padding: 14px; display: flex; flex-direction: column; gap: 6px;">
-      <div style="font-size: 11px; color: #626978;">4 · 用户 · 简道翻译</div>
+      <div style="font-size: 11px; color: #626978;">4 · 用户 · Ciallo Yomi</div>
       <div style="font-weight: 600;">在设置页原地粘贴，应用</div>
       <div style="font-size: 12px; color: #626978; line-height: 17px;">编辑框在“翻译服务”一节里原地出现，不开弹窗。贴入后显示“应用后”的预览；应用时先测连接，通过才保存配置和检查结果并清空剪贴板，然后收回成预览。</div>
     </div>
   </div>
   <div style="display: flex; flex-direction: column; gap: 8px;">
-    <div style="font-size: 12px; color: #626978;">之后要换模型或参数：点“修改”，编辑框里是当前服务配置（Key 只剩前缀和末四位），可以直接改字段；也可以复制说明交给 agent，把它带回的配置贴进来。脱敏的 Key 原样保留时，简道翻译沿用已存的 Key。</div>
+    <div style="font-size: 12px; color: #626978;">之后要换模型或参数：点“修改”，编辑框里是当前服务配置（Key 只剩前缀和末四位），可以直接改字段；也可以复制说明交给 agent，把它带回的配置贴进来。脱敏的 Key 原样保留时，Ciallo Yomi沿用已存的 Key。</div>
     <div style="border: 1px dashed #D5D9E1; border-radius: 10px; padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 18px; color: #151A2D; background: #FFFFFF;">{ "type": "deepseek", "apiKey": "sk-…a9f2", "model": "deepseek-flash", "body": { "thinking": { "type": "disabled" } } }</div>
     <div style="font-size: 12px; color: #626978; line-height: 17px;">type：openai · anthropic · gemini · deepseek · openai-compatible（需 baseURL）。可选：api（openai-responses · openai-chat · anthropic · gemini）、name、baseURL、headers、body、temperature。语言、显示方式和提示词不在这份配置里。</div>
     <div style="font-size: 12px; color: #626978;">所以只有首次配置和换 Key 时，剪贴板里才会出现明文 Key。</div>

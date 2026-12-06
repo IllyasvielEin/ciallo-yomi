@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>页面内 · 仅正文（X 时间线）</title>
+<style>
+body{margin:0;font-family:-apple-system,"SF Pro Text","PingFang SC","Hiragino Sans GB","Noto Sans CJK SC",system-ui,sans-serif;background:#FFFFFF}
+a{color:#2B45B8}a:hover{color:#1B2455}
+button{font-family:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<div style="width: 1040px; height: 680px; box-sizing: border-box; background: #FFFFFF; color: #151A2D; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #E3E6EC; border-radius: 12px;">
+  <div style="height: 44px; flex-shrink: 0; box-sizing: border-box; background: #F1F3F6; border-bottom: 1px solid #E3E6EC; display: flex; align-items: center; gap: 10px; padding: 0 14px;">
+    <div style="display: flex; gap: 6px;" aria-hidden="true">
+      <span style="width: 10px; height: 10px; border-radius: 50%; background: #D5D9E1; display: inline-block;"></span>
+      <span style="width: 10px; height: 10px; border-radius: 50%; background: #D5D9E1; display: inline-block;"></span>
+      <span style="width: 10px; height: 10px; border-radius: 50%; background: #D5D9E1; display: inline-block;"></span>
+    </div>
+    <div style="flex-grow: 1; height: 28px; border-radius: 7px; background: #FFFFFF; border: 1px solid #E3E6EC; display: flex; align-items: center; padding: 0 10px; font-size: 12px; color: #626978; margin-left: 8px;">x.com/home</div>
+    <button type="button" aria-label="Ciallo Yomi：此页已开启翻译" style="position: relative; width: 28px; height: 28px; border: none; background: transparent; border-radius: 6px; display: flex; align-items: center; justify-content: center;">
+      <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true"><rect x="2.5" y="3.5" width="27" height="25" rx="5" fill="#FFFFFF" stroke="#0B2A94" stroke-width="3"></rect><path d="M7.5 3.5h17a5 5 0 0 1 5 5v2h-27v-2a5 5 0 0 1 5-5z" fill="#0B2A94"></path><rect x="7" y="14" width="18" height="2.5" rx="1.25" fill="#0B2A94"></rect><rect x="5.5" y="19.5" width="21" height="6" rx="1.5" fill="#F24A2C"></rect></svg>
+    </button>
+  </div>
+  <div style="flex-grow: 1; min-height: 0; display: flex; justify-content: center; font-size: 15px; line-height: 1.45;">
+    <nav aria-label="站点导航（不翻）" style="width: 200px; flex-shrink: 0; box-sizing: border-box; padding: 16px 16px 0 0; display: flex; flex-direction: column; gap: 4px; color: #151A2D; border-right: 1px solid #EFF1F4;">
+      <div style="padding: 8px 12px; font-weight: 700;">Home</div>
+      <div style="padding: 8px 12px;">Explore</div>
+      <div style="padding: 8px 12px;">Notifications</div>
+      <div style="padding: 8px 12px;">Messages</div>
+      <div style="padding: 8px 12px;">Bookmarks</div>
+      <div style="padding: 8px 12px;">Profile</div>
+      <div style="margin-top: 10px; height: 40px; border-radius: 20px; background: #151A2D; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px;">Post</div>
+    </nav>
+    <main style="width: 520px; flex-shrink: 0; border-right: 1px solid #EFF1F4; overflow: hidden;">
+      <div style="padding: 14px 16px; border-bottom: 1px solid #EFF1F4; display: flex; gap: 24px; font-size: 14px; color: #626978;"><span style="color: #151A2D; font-weight: 700;">For you</span><span>Following</span></div>
+
+      <article style="padding: 12px 16px; border-bottom: 1px solid #EFF1F4; display: flex; gap: 12px;">
+        <span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 50%; background: #DCE3EC; flex-shrink: 0;"></span>
+        <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px;">
+          <div style="font-size: 14px;"><span style="font-weight: 700;">Mira Chen</span> <span style="color: #626978;">@mirabuilds · 2h</span></div>
+          <div data-testid="tweetText">Shipped a small change today: translations now sit in their own paragraph under each post, instead of running into the original line.</div>
+          <div style="margin-top: 4px; border-left: 3px solid #5B7FA6; background: rgba(91, 127, 166, 0.08); border-radius: 0 6px 6px 0; padding: 6px 12px; font-size: 14px; line-height: 1.6;">今天发布了一个小改动：译文现在单独成段，放在每条帖子下面，不再和原文挤在同一行。</div>
+          <div style="margin-top: 6px; display: flex; justify-content: space-between; max-width: 380px; font-size: 13px; color: #626978;"><span>Reply 12</span><span>Repost 48</span><span>Like 310</span><span>Views 21K</span></div>
+        </div>
+      </article>
+
+      <article style="padding: 12px 16px; border-bottom: 1px solid #EFF1F4; display: flex; gap: 12px;">
+        <span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 50%; background: #E6DFD3; flex-shrink: 0;"></span>
+        <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px;">
+          <div style="font-size: 14px;"><span style="font-weight: 700;">林一</span> <span style="color: #626978;">@linyi_dev · 3h</span></div>
+          <div data-testid="tweetText">今天试了下 DeepSeek V3.2 的 function calling，效果不错，延迟也低。</div>
+          <div style="margin-top: 6px; display: flex; justify-content: space-between; max-width: 380px; font-size: 13px; color: #626978;"><span>Reply 3</span><span>Repost 9</span><span>Like 87</span><span>Views 4.2K</span></div>
+        </div>
+      </article>
+
+      <article style="padding: 12px 16px; border-bottom: 1px solid #EFF1F4; display: flex; gap: 12px;">
+        <span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 50%; background: #E3DCEB; flex-shrink: 0;"></span>
+        <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px;">
+          <div style="font-size: 14px;"><span style="font-weight: 700;">さくら</span> <span style="color: #626978;">@sakura_ml · 5h</span></div>
+          <div data-testid="tweetText">新しいモデルを試してみたけど、日本語の要約がかなり自然になった。</div>
+          <div style="margin-top: 4px; border-left: 3px solid #5B7FA6; background: rgba(91, 127, 166, 0.08); border-radius: 0 6px 6px 0; padding: 6px 12px; font-size: 14px; line-height: 1.6;">试了下新模型，日语摘要自然了很多。</div>
+          <div style="margin-top: 6px; display: flex; justify-content: space-between; max-width: 380px; font-size: 13px; color: #626978;"><span>Reply 7</span><span>Repost 15</span><span>Like 142</span><span>Views 9.8K</span></div>
+        </div>
+      </article>
+    </main>
+    <aside aria-label="侧栏（不翻）" style="width: 280px; flex-shrink: 0; box-sizing: border-box; padding: 12px 0 0 20px; display: flex; flex-direction: column; gap: 14px;">
+      <div style="height: 38px; border-radius: 19px; background: #EFF1F4; display: flex; align-items: center; padding: 0 16px; font-size: 14px; color: #626978;">Search</div>
+      <div style="border: 1px solid #EFF1F4; border-radius: 14px; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px;">
+        <div style="font-weight: 700; font-size: 17px;">What's happening</div>
+        <div style="display: flex; flex-direction: column; gap: 2px;"><span style="font-size: 12px; color: #626978;">Trending in Technology</span><span style="font-weight: 700; font-size: 14px;">#OpenWeights</span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px;"><span style="font-size: 12px; color: #626978;">Trending</span><span style="font-weight: 700; font-size: 14px;">Prefix caching</span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px;"><span style="font-size: 12px; color: #626978;">Sports · Trending</span><span style="font-weight: 700; font-size: 14px;">Champions League</span></div>
+      </div>
+      <div style="border: 1px solid #EFF1F4; border-radius: 14px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-weight: 700; font-size: 17px;">Who to follow</div>
+        <div style="display: flex; align-items: center; justify-content: space-between; font-size: 14px;"><span>Ada Park</span><span style="height: 30px; padding: 0 14px; border-radius: 15px; background: #151A2D; color: #FFFFFF; display: flex; align-items: center; font-size: 13px; font-weight: 700;">Follow</span></div>
+      </div>
+    </aside>
+  </div>
+</div>
+</body>
+</html>

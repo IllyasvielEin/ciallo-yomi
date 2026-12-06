@@ -23,9 +23,15 @@ button{font-family:inherit;cursor:pointer}
         <span style="font-size: 11px; line-height: 14px; color: #626978;">译成</span>
       </button>
     </div>
-    <div role="group" aria-label="显示方式" style="display: flex; background: #EEF0F4; border-radius: 9px; padding: 3px; gap: 2px;">
-      <button type="button" aria-pressed="true" style="flex-grow: 1; height: 30px; border: 1px solid #E3E6EC; border-radius: 7px; background: #FFFFFF; color: #151A2D; font-size: 13px; font-weight: 500;">双语对照</button>
-      <button type="button" aria-pressed="false" style="flex-grow: 1; height: 30px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #626978; font-size: 13px; font-weight: 500;">仅译文</button>
+    <div style="display: flex; gap: 8px;">
+      <div role="group" aria-label="显示方式" style="flex: 1 1 0; min-width: 0; display: flex; background: #EEF0F4; border-radius: 9px; padding: 3px; gap: 2px;">
+        <button type="button" aria-pressed="true" style="flex: 1 1 0; min-width: 0; padding: 0; height: 30px; border: 1px solid #E3E6EC; border-radius: 7px; background: #FFFFFF; color: #151A2D; font-size: 12px; font-weight: 500;">双语对照</button>
+        <button type="button" aria-pressed="false" style="flex: 1 1 0; min-width: 0; padding: 0; height: 30px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #626978; font-size: 12px; font-weight: 500;">仅译文</button>
+      </div>
+      <div role="group" aria-label="翻译范围" style="flex: 1 1 0; min-width: 0; display: flex; background: #EEF0F4; border-radius: 9px; padding: 3px; gap: 2px;">
+        <button type="button" aria-pressed="true" style="flex: 1 1 0; min-width: 0; padding: 0; height: 30px; border: 1px solid #E3E6EC; border-radius: 7px; background: #FFFFFF; color: #151A2D; font-size: 12px; font-weight: 500;">仅正文</button>
+        <button type="button" aria-pressed="false" style="flex: 1 1 0; min-width: 0; padding: 0; height: 30px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #626978; font-size: 12px; font-weight: 500;">整页</button>
+      </div>
     </div>
     <button type="button" style="height: 44px; border: none; border-radius: 10px; background: #1B2455; color: #FFFFFF; display: flex; align-items: center; justify-content: space-between; padding: 0 14px 0 16px;">
       <span style="font-size: 14px; font-weight: 600;">翻译此页</span>
