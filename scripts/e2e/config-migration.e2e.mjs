@@ -58,20 +58,22 @@ const plainly10Config = {
 
 /**
  * Starts a build that reports version 1.0.0 in a new profile and leaves
- * `items` in its local storage, then starts the current build in the same
- * profile. Chromium sees a newer version of the same extension and runs it as
- * an update. Returns the launched browser once the config is initialized.
+ * `items` in its local storage, then puts the current build in the same
+ * folder and starts it in the same profile. The manifest has no key, so the
+ * extension ID comes from the folder; with the same folder Chromium sees a
+ * newer version of the same extension and runs it as an update. Returns the
+ * launched browser once the config is initialized.
  */
 async function updateFrom(items, expectReset = false) {
   const dir = await mkdtemp(join(tmpdir(), "jiandao-update-"))
   cleanup.push(() => rm(dir, { recursive: true, force: true }))
-  const oldBuild = join(dir, "old-build")
+  const build = join(dir, "build")
   const userDataDir = join(dir, "profile")
-  await cp(extensionPath, oldBuild, { recursive: true })
-  const manifest = JSON.parse(await readFile(join(oldBuild, "manifest.json"), "utf8"))
-  await writeFile(join(oldBuild, "manifest.json"), JSON.stringify({ ...manifest, version: "1.0.0" }))
+  await cp(extensionPath, build, { recursive: true })
+  const manifest = JSON.parse(await readFile(join(build, "manifest.json"), "utf8"))
+  await writeFile(join(build, "manifest.json"), JSON.stringify({ ...manifest, version: "1.0.0" }))
 
-  const previous = await launchBrowser({ userDataDir, extension: oldBuild })
+  const previous = await launchBrowser({ userDataDir, extension: build })
   const oldWorker = previous.context.serviceWorkers()[0]
   // The old build writes its config on install; `items` must come after that write.
   await waitForConfig(oldWorker)
@@ -81,7 +83,9 @@ async function updateFrom(items, expectReset = false) {
   }, items)
   await previous.context.close()
 
-  const launched = await launchBrowser({ userDataDir })
+  await rm(build, { recursive: true, force: true })
+  await cp(extensionPath, build, { recursive: true })
+  const launched = await launchBrowser({ userDataDir, extension: build })
   context = launched.context
   const worker = context.serviceWorkers()[0]
   await waitForConfig(worker, expectReset)
@@ -110,7 +114,7 @@ it("user updates from a build whose config cannot be migrated: Given the 1.0 con
 
   const stored = await worker.evaluate(() => chrome.storage.local.get(null))
   assert.deepEqual(Object.keys(stored).sort(), ["config", "config$"], "nothing but the new config is left")
-  assert.equal(stored.config.version, 1)
+  assert.equal(stored.config.version, 2)
   assert.equal(stored.config.providersConfig.some(provider => provider.apiKey), false, "the old key is gone")
   assert.equal(typeof stored.config$.resetAt, "number", "the reset is recorded")
 
@@ -138,19 +142,24 @@ it("user updates from a build whose config cannot be migrated: Given the 1.0 con
   await page.getByRole("button", { name: "Translate this page" }).waitFor()
 })
 
-it("user updates from 1.1.0: Given its config without a version, When the extension updates, Then the service is kept and the version is added", async () => {
-  // The service as 1.1.0 stored it after the agent's document was applied.
+it("user updates from 1.1.0: Given its config without a version, When the extension updates, Then the service is kept and the config is migrated to the current version", async () => {
+  // The service as 1.1.0 stored it after the agent's document was applied:
+  // no version, no translation scope and no hover shortcut.
   const current = await launchBrowser()
   context = current.context
   await configureService(current.page, current.extensionId, setupDocumentFor(service.origin))
-  const { version: _, ...unversioned } = await storedConfig(context)
+  const configured = await storedConfig(context)
   await context.close()
   context = undefined
+  const { version: _, ...unversioned } = configured
+  const { scope: _scope, ...page } = unversioned.translate.page
+  const { hover: _hover, ...translate } = unversioned.translate
 
-  const { worker } = await updateFrom({ config: unversioned, config$: { schemaVersion: 3, lastModifiedAt: 1 } })
+  const { worker } = await updateFrom({ config: { ...unversioned, translate: { ...translate, page } }, config$: { schemaVersion: 3, lastModifiedAt: 1 } })
 
   const config = await storedConfig(context)
-  assert.deepEqual(config, { ...unversioned, version: 1 })
+  // Version 2 adds the main content scope and the Alt+Q hover shortcut, which are also the defaults of a new install.
+  assert.deepEqual(config, { ...configured, version: 2 })
   const meta = await worker.evaluate(async () => (await chrome.storage.local.get("config$")).config$)
   assert.equal(meta.resetAt, undefined, "no reset is recorded")
 })

@@ -1,3 +1,4 @@
+/* global chrome -- worker.evaluate() runs a callback in the extension service worker. */
 import assert from "node:assert/strict"
 import { after, afterEach, before, it } from "node:test"
 import { configureService, launchBrowser, pressTranslateShortcut, reportFailure } from "./browser.mjs"
@@ -126,4 +127,128 @@ it("user translates a copy of an article: Given page context is on and the built
   const { translations: copy } = await translateArticle("/article?description=Second")
   assert.deepEqual(copy, first)
   assert.equal(service.translationRequests().length, requestsAfterFirst, "the copy sent no new translation request")
+})
+
+/** Merges `patch` into the stored translate settings, one level deep, the way the settings page writes them. */
+async function updateTranslateConfig(patch) {
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker")
+  await worker.evaluate(async (patch) => {
+    const { config } = await chrome.storage.local.get("config")
+    const translate = { ...config.translate }
+    for (const [key, value] of Object.entries(patch))
+      translate[key] = typeof value === "object" ? { ...translate[key], ...value } : value
+    await chrome.storage.local.set({ config: { ...config, translate } })
+  }, patch)
+}
+
+/** Opens a page with `body` served by the fake service, and focuses it. */
+async function openPage(path, body) {
+  service.servePage(path, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fixture</title></head><body style="max-width:640px;margin:40px auto;font:16px/1.6 Georgia,serif">${body}</body></html>`)
+  const page = await context.newPage()
+  await page.goto(`${service.origin}${path}`)
+  await page.bringToFront()
+  return page
+}
+
+/** Moves the pointer onto `locator` and presses `key`. */
+async function pressOver(page, locator, key) {
+  await locator.hover()
+  await page.keyboard.press(key)
+}
+
+const translationsIn = (page, selector) => page.locator(`${selector} .jiandao-translated-content-wrapper`).count()
+
+it("user opens a long article: Given a byline and paragraphs far below the viewport, When the page is translated without scrolling, Then only the paragraphs near the viewport are sent until the reader scrolls", async () => {
+  await setUpService()
+  const page = await openPage("/long", `<h1>Long article</h1><article>By Jane Doe, staff writer
+<p id="first">The first paragraph sits at the top of the page and is visible right away.</p>
+<p id="last" style="margin-top:4000px">The last paragraph is far below the viewport and waits for the reader.</p></article>`)
+  await page.locator("h1").click()
+  await page.keyboard.press("Alt+E")
+  await page.locator("#first .jiandao-translated-block-content").waitFor({ timeout: 20_000 })
+  await page.waitForTimeout(1_000)
+  assert.equal(await translationsIn(page, "#last"), 0, "the last paragraph has no translation yet")
+  assert.ok(!service.translationRequests().some(messages => messages.at(-1).content.includes("waits for the reader")), "the last paragraph was not sent")
+
+  await page.locator("#last").scrollIntoViewIfNeeded()
+  await page.locator("#last .jiandao-translated-block-content").waitFor({ timeout: 20_000 })
+})
+
+it("user shows the original of a translation-only paragraph with a button: Given a button between two sentences, When the page is translated and shown in the original, Then the button keeps its place and its click handler", async () => {
+  await setUpService()
+  await updateTranslateConfig({ mode: "translationOnly" })
+  const page = await openPage("/button", `<h1>Audio article</h1><article><p id="mixed">English introduction for the listener. <button type="button">Play audio</button> Read on here after the audio.</p></article>`)
+  await page.evaluate(() => {
+    window.clicks = 0
+    document.querySelector("button").addEventListener("click", () => window.clicks++)
+  })
+  await page.locator("h1").click()
+  await page.keyboard.press("Alt+E")
+  await page.waitForFunction(() => document.querySelectorAll("#mixed .jiandao-translated-content-wrapper").length === 2 && !document.querySelector("#mixed .jiandao-spinner"), undefined, { timeout: 20_000 })
+  assert.match(await page.locator("#mixed").textContent(), /^【译】.*Play audio.*【译】/s, "the button stays between the two translations")
+
+  await page.keyboard.press("Alt+E")
+  await page.waitForFunction(() => !document.querySelector(".jiandao-translated-content-wrapper"), undefined, { timeout: 10_000 })
+  assert.equal(await page.locator("#mixed").textContent(), "English introduction for the listener. Play audio Read on here after the audio.")
+  await page.getByRole("button", { name: "Play audio" }).click()
+  assert.equal(await page.evaluate(() => window.clicks), 1, "the original button still has its click handler")
+})
+
+it("user translates a paragraph with the hover shortcut: Given a paragraph with a line break and page translation off, When Alt+Q is pressed over it twice, Then both lines are translated and then both translations are removed", async () => {
+  await setUpService()
+  const page = await openPage("/hover", `<h1>Hover</h1><p id="lines">The first line of this short poem.<br>The second line of this short poem.</p><p id="other">Another paragraph that stays as it is.</p>`)
+  const lines = page.locator("#lines")
+  await pressOver(page, lines, "Alt+Q")
+  await page.waitForFunction(() => document.querySelectorAll("#lines .jiandao-translated-content-wrapper").length === 2 && !document.querySelector("#lines .jiandao-spinner"), undefined, { timeout: 20_000 })
+  assert.equal(await translationsIn(page, "#other"), 0, "only the paragraph under the pointer is translated")
+
+  await pressOver(page, lines, "Alt+Q")
+  await page.waitForFunction(() => !document.querySelector("#lines .jiandao-translated-content-wrapper"), undefined, { timeout: 10_000 })
+})
+
+it("user restores one paragraph during translation-only page translation: Given a translated paragraph with emphasis, When Alt+Q is pressed over it, Then it shows the original and is not translated again", async () => {
+  await setUpService()
+  await updateTranslateConfig({ mode: "translationOnly" })
+  const page = await openPage("/emphasis", `<h1>Emphasis</h1><article><p id="local">Local article text <em>with emphasis</em> ends here for the reader.</p></article>`)
+  await page.locator("h1").click()
+  await page.keyboard.press("Alt+E")
+  await page.locator("#local .jiandao-translated-content-wrapper").first().waitFor({ timeout: 20_000 })
+  await page.waitForFunction(() => !document.querySelector("#local .jiandao-spinner"), undefined, { timeout: 20_000 })
+
+  await pressOver(page, page.locator("#local"), "Alt+Q")
+  await page.waitForFunction(() => document.querySelector("#local").textContent === "Local article text with emphasis ends here for the reader.", undefined, { timeout: 10_000 })
+  await page.waitForTimeout(1_000)
+  assert.equal(await translationsIn(page, "#local"), 0, "the restored paragraph is not translated again")
+})
+
+it("user swaps the shortcuts: Given the page shortcut moved to Alt+W and the hover shortcut to Alt+E on an open page, When Alt+E is pressed over a paragraph, Then only that paragraph is translated", async () => {
+  const { popup } = await setUpService()
+  const page = await openPage("/swap", `<h1>Swap</h1><p id="one">The first paragraph under the pointer.</p><p id="two">The second paragraph stays as it is.</p>`)
+  await updateTranslateConfig({ page: { shortcut: "Alt+W" } })
+  await updateTranslateConfig({ hover: { shortcut: "Alt+E" } })
+  await page.waitForTimeout(500)
+
+  await pressOver(page, page.locator("#one"), "Alt+E")
+  await page.locator("#one .jiandao-translated-block-content").waitFor({ timeout: 20_000 })
+  await page.waitForTimeout(1_000)
+  assert.equal(await translationsIn(page, "#two"), 0, "page translation did not start")
+  await popup.reload()
+  await popup.getByRole("button", { name: /Translate this page/ }).waitFor({ timeout: 10_000 })
+})
+
+it("user reads a page with a menu in a shadow root: Given main content scope and a nav that hosts a shadow root, When the menu adds an item after the page is translated, Then the new item stays untranslated", async () => {
+  await setUpService()
+  const page = await openPage("/shadow", `<h1>Shadow menu</h1><nav><my-menu></my-menu></nav><article><p id="body">The article body that the reader came for.</p></article>
+<script>document.querySelector("my-menu").attachShadow({ mode: "open" }).innerHTML = "<section><p>Existing menu item for the site</p></section>"</script>`)
+  await page.locator("h1").click()
+  await page.keyboard.press("Alt+E")
+  await page.locator("#body .jiandao-translated-block-content").waitFor({ timeout: 20_000 })
+
+  await page.evaluate(() => {
+    const item = document.createElement("p")
+    item.textContent = "New menu item added later by the site"
+    document.querySelector("my-menu").shadowRoot.querySelector("section").append(item)
+  })
+  await page.waitForTimeout(1_500)
+  assert.equal(await page.evaluate(() => document.querySelector("my-menu").shadowRoot.querySelectorAll(".jiandao-translated-content-wrapper").length), 0)
 })

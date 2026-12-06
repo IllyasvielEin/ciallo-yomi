@@ -78,7 +78,7 @@ it("user retries translation after config is restored: Given an open page whose 
     return config
   })
   await pressTranslateShortcut(article)
-  await article.getByText("Add an API key first. Click the Jiandao icon in the toolbar to set it up.", { exact: true }).waitFor()
+  await article.getByText("Add an API key first. Click the Ciallo Yomi icon in the toolbar to set it up.", { exact: true }).waitFor()
   await worker.evaluate(config => chrome.storage.local.set(config), saved)
   await pressTranslateShortcut(article)
   const translations = article.locator(".jiandao-translated-block-content")

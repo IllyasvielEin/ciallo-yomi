@@ -22,22 +22,28 @@ export const OTHER_REQUEST_PREFIXES = { languageDetection: "You are a language d
  * to translate at `/article` (`?description=` adds a meta description).
  * `POST /v1/chat/completions` splits the last user message at the standalone
  * `%%` lines and answers each part with "【译】" and the first 24 characters
- * of the part's last line, keeping the batch separators Jiandao uses, so a
+ * of the part's last line, keeping the batch separators Ciallo Yomi uses, so a
  * translated page is easy to recognize. The model "rejected-model" gets a
  * 400 answer, like a service that does not know the model.
  * Every request is recorded in `requests` for assertions; `messages()` and
  * `translationRequests()` give the messages of the recorded requests.
  * `holdAnswers()` keeps the answers back until the function it returns is
- * called, like a slow service.
+ * called, like a slow service. `servePage(path, html)` serves another page.
  */
 export async function startFakeService() {
   const requests = []
+  const pages = new Map()
   let heldAnswers
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost")
     if (request.method === "GET" && url.pathname === "/article") {
       response.setHeader("Content-Type", "text/html; charset=utf-8")
       response.end(article(url.searchParams.get("description")))
+      return
+    }
+    if (request.method === "GET" && pages.has(url.pathname)) {
+      response.setHeader("Content-Type", "text/html; charset=utf-8")
+      response.end(pages.get(url.pathname))
       return
     }
     let body = ""
@@ -84,6 +90,7 @@ export async function startFakeService() {
     completions,
     messages,
     translationRequests: () => messages().filter(([message]) => !otherPrefixes.some(prefix => message.content.startsWith(prefix))),
+    servePage: (path, html) => pages.set(path, html),
     holdAnswers() {
       let release
       heldAnswers = new Promise(resolve => release = resolve)
@@ -96,7 +103,7 @@ export async function startFakeService() {
   }
 }
 
-/** A setup document that points Jiandao at the fake service. It describes the service only. */
+/** A setup document that points Ciallo Yomi at the fake service. It describes the service only. */
 export function setupDocumentFor(origin, overrides = {}) {
   return {
     type: "openai-compatible",
