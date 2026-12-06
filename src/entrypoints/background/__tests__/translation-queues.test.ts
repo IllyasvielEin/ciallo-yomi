@@ -105,6 +105,7 @@ describe("translation queue helpers", () => {
       llmProvider,
       expect.any(Function),
       expect.objectContaining({
+        signal: expect.any(AbortSignal),
         context: {
           webTitle: "Page title",
           webDescription: "Page description",
@@ -158,6 +159,7 @@ describe("translation queue helpers", () => {
       "Page title",
       "page body",
       llmProvider,
+      expect.any(AbortSignal),
     )
   })
 })

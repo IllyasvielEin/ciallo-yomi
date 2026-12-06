@@ -48,6 +48,13 @@ export interface BatchOptions<T, R> {
   getCharacters: (data: T) => number
   executeBatch: (dataList: T[]) => Promise<R[]>
   executeIndividual?: (data: T) => Promise<R>
+  /**
+   * Errors caused by one item rather than the batch size, such as content
+   * moderation. The batch is split in half until the failing item stands
+   * alone, without shrinking the learned limits; that item is then rejected
+   * without falling back to `executeIndividual`, which would only send it again.
+   */
+  shouldSplitWithoutShrinking?: (error: Error) => boolean
   onError?: (error: Error, context: { batchKey: string, retryCount: number, isFallback: boolean }) => void
 }
 
@@ -65,6 +72,7 @@ export class BatchQueue<T, R> {
   private getCharacters: (data: T) => number
   private executeBatch: (dataList: T[]) => Promise<R[]>
   private executeIndividual?: (data: T) => Promise<R>
+  private shouldSplitWithoutShrinking?: (error: Error) => boolean
   private onError?: (error: Error, context: { batchKey: string, retryCount: number, isFallback: boolean }) => void
 
   constructor(config: BatchOptions<T, R>) {
@@ -78,6 +86,7 @@ export class BatchQueue<T, R> {
     this.getCharacters = config.getCharacters
     this.executeBatch = config.executeBatch
     this.executeIndividual = config.executeIndividual
+    this.shouldSplitWithoutShrinking = config.shouldSplitWithoutShrinking
     this.onError = config.onError
   }
 
@@ -200,6 +209,14 @@ export class BatchQueue<T, R> {
 
       this.onError?.(err, { batchKey, retryCount, isFallback: false })
 
+      if (this.shouldSplitWithoutShrinking?.(err)) {
+        if (tasks.length > 1)
+          await this.executeHalves(tasks, batchKey, limitKey, retryCount)
+        else
+          tasks.forEach(task => task.reject(err))
+        return
+      }
+
       if (!(err instanceof BatchCountMismatchError)) {
         tasks.forEach(task => task.reject(err))
         return
@@ -207,11 +224,7 @@ export class BatchQueue<T, R> {
 
       if (tasks.length > 1) {
         this.shrinkLimits(limitKey, tasks)
-        const middle = Math.ceil(tasks.length / 2)
-        await Promise.all([
-          this.executeBatchWithRetry(tasks.slice(0, middle), batchKey, limitKey, retryCount + 1),
-          this.executeBatchWithRetry(tasks.slice(middle), batchKey, limitKey, retryCount + 1),
-        ])
+        await this.executeHalves(tasks, batchKey, limitKey, retryCount)
         return
       }
 
@@ -221,6 +234,14 @@ export class BatchQueue<T, R> {
 
       tasks.forEach(task => task.reject(err))
     }
+  }
+
+  private async executeHalves(tasks: BatchTask<T, R>[], batchKey: string, limitKey: string, retryCount: number) {
+    const middle = Math.ceil(tasks.length / 2)
+    await Promise.all([
+      this.executeBatchWithRetry(tasks.slice(0, middle), batchKey, limitKey, retryCount + 1),
+      this.executeBatchWithRetry(tasks.slice(middle), batchKey, limitKey, retryCount + 1),
+    ])
   }
 
   /** Remembers that this service cannot handle a batch this size. Limits only ever shrink. */

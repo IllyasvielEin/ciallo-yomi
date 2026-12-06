@@ -614,3 +614,43 @@ describe("batchQueue – error handling", () => {
     expect(onError).toHaveBeenCalledWith(error, expect.objectContaining({ retryCount: 0, isFallback: false }))
   })
 })
+
+describe("batchQueue – content moderation", () => {
+  it("splits 4 → 2 → 1 to save the clean paragraphs without shrinking learned limits", async () => {
+    vi.useFakeTimers()
+    const moderated = Object.assign(new Error("Content Exists Risk"), { statusCode: 400 })
+    const calls: string[][] = []
+    const executeIndividual = vi.fn()
+    const onLimitsLearned = vi.fn()
+    const queue = new BatchQueue<string, string>({
+      maxCharactersPerBatch: 1000,
+      maxItemsPerBatch: 4,
+      batchDelay: 10,
+      getBatchKey: () => "k",
+      getCharacters: text => text.length,
+      onLimitsLearned,
+      executeIndividual,
+      shouldSplitWithoutShrinking: error => error === moderated,
+      executeBatch: async (texts) => {
+        calls.push(texts)
+        if (texts.includes("bad"))
+          throw moderated
+        return texts.map(text => `T(${text})`)
+      },
+    })
+
+    const results = Promise.allSettled(["a", "bad", "c", "d"].map(text => queue.enqueue(text)))
+    await vi.advanceTimersByTimeAsync(10)
+
+    expect(await results).toEqual([
+      { status: "fulfilled", value: "T(a)" },
+      { status: "rejected", reason: moderated },
+      { status: "fulfilled", value: "T(c)" },
+      { status: "fulfilled", value: "T(d)" },
+    ])
+    expect(calls).toEqual([["a", "bad", "c", "d"], ["a", "bad"], ["c", "d"], ["a"], ["bad"]])
+    expect(executeIndividual).not.toHaveBeenCalled()
+    expect(onLimitsLearned).not.toHaveBeenCalled()
+    expect(queue.limitsFor("k")).toEqual({ maxCharacters: 1000, maxItems: 4 })
+  })
+})

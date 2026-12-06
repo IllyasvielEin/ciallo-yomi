@@ -32,10 +32,40 @@ export class ProviderRequestError extends Error {
     public readonly statusCode?: number,
     public readonly responseHeaders?: Record<string, string>,
     public readonly responseBody?: string,
+    /** The `finish_reason` of a 2xx response that ended without finishing, if that is why the request failed. */
+    public readonly finishReason?: string,
   ) {
     super(message)
     this.name = "ProviderRequestError"
   }
+}
+
+/** Finish reasons that mean the service gave up for now; the same request can succeed later. */
+const RETRYABLE_FINISH_REASONS = new Set(["insufficient_system_resource", "aborted"])
+/** DeepSeek's moderation answer: HTTP 400 with this message. */
+const CONTENT_RISK_RE = /content exists risk/i
+
+/**
+ * True when the service refused the text itself (content moderation), either
+ * as DeepSeek's `400 Content Exists Risk` or as `finish_reason: "content_filter"`.
+ * Sending the same text again fails the same way, but the other paragraphs of
+ * a batch can still be translated without it.
+ */
+export function isContentFilterError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null)
+    return false
+  const { finishReason, statusCode, message, responseBody } = error as Partial<ProviderRequestError>
+  if (finishReason === "content_filter")
+    return true
+  return statusCode === 400 && [message, responseBody].some(text => typeof text === "string" && CONTENT_RISK_RE.test(text))
+}
+
+/** `choices[0].finish_reason` of an OpenAI chat response, when it is a non-empty string. */
+function chatFinishReason(json: unknown): string | undefined {
+  if (!isPlainObject(json) || !Array.isArray(json.choices) || !isPlainObject(json.choices[0]))
+    return undefined
+  const reason = json.choices[0].finish_reason
+  return typeof reason === "string" && reason ? reason : undefined
 }
 
 export function resolveRequestApi(provider: Pick<ProviderConfig, "provider" | "api">): RequestApi {
@@ -241,6 +271,16 @@ export async function requestText(provider: ProviderConfig, request: TextRequest
   }
   catch {
     throw new ProviderRequestError(`Response is not JSON: ${responseText.slice(0, 100)}`, url, response.status, undefined, responseText)
+  }
+
+  // A chat answer that stopped for any reason but "stop" is cut off or empty; it must not reach the cache.
+  // Services that leave finish_reason out are trusted as before.
+  const finishReason = api === "openai-chat" ? chatFinishReason(json) : undefined
+  if (finishReason !== undefined && finishReason !== "stop") {
+    throw attachRequestErrorMeta(
+      new ProviderRequestError(`Response ended with finish_reason "${finishReason}"`, url, response.status, undefined, responseText, finishReason),
+      { isRetryable: RETRYABLE_FINISH_REASONS.has(finishReason) },
+    )
   }
 
   const text = extractResponseText(api, json)

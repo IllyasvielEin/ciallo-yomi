@@ -38,7 +38,7 @@ describe("request retry policy", () => {
     })
   })
 
-  it.each([401, 403, 404, 429])("keeps %s as queue-fatal", (statusCode) => {
+  it.each([401, 402, 403, 404, 429])("keeps %s as queue-fatal", (statusCode) => {
     expect(defaultRequestRetryPolicy.decide(errorWithStatus(statusCode), retryContext)).toEqual({
       action: "fail",
       failQueue: true,

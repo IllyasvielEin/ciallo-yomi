@@ -3,7 +3,7 @@ import type { ProviderConfig } from "@/types/config/provider"
 import http from "node:http"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { getRequestErrorMeta } from "@/utils/request/retry-policy"
-import { extractResponseText, mergeBody, prepareRequest, ProviderRequestError, requestText } from "../request"
+import { extractResponseText, isContentFilterError, mergeBody, prepareRequest, ProviderRequestError, requestText } from "../request"
 
 /**
  * A local server that records what Jiandao sends and answers whatever the
@@ -174,5 +174,52 @@ describe("requestText", () => {
     respond = () => ({ body: JSON.stringify({ choices: [{ message: { content: "" } }] }) })
 
     await expect(requestText(provider({}), { prompt: "P" })).rejects.toThrow(/Response has no text/)
+  })
+})
+
+describe("requestText finish_reason", () => {
+  function chatAnswer(finishReason: unknown) {
+    return { body: JSON.stringify({ choices: [{ message: { content: "half a transl" }, finish_reason: finishReason }] }) }
+  }
+
+  it.each([undefined, null, "stop"])("returns the text when finish_reason is %s", async (finishReason) => {
+    respond = () => chatAnswer(finishReason)
+
+    await expect(requestText(provider({}), { prompt: "P" })).resolves.toBe("half a transl")
+  })
+
+  it.each([
+    ["insufficient_system_resource", true],
+    ["aborted", true],
+    ["length", false],
+    ["content_filter", false],
+    ["tool_calls", false],
+  ])("fails on finish_reason %s with isRetryable %s instead of returning cut-off text", async (finishReason, isRetryable) => {
+    respond = () => chatAnswer(finishReason)
+
+    const error = await requestText(provider({}), { prompt: "P" }).catch(caught => caught)
+
+    expect(error).toBeInstanceOf(ProviderRequestError)
+    expect(error.finishReason).toBe(finishReason)
+    expect(getRequestErrorMeta(error).isRetryable).toBe(isRetryable)
+    expect(isContentFilterError(error)).toBe(finishReason === "content_filter")
+  })
+
+  it("recognizes DeepSeek's 400 Content Exists Risk as content moderation", async () => {
+    respond = () => ({ status: 400, body: JSON.stringify({ error: { message: "Content Exists Risk", type: "invalid_request_error" } }) })
+
+    const error = await requestText(provider({}), { prompt: "P" }).catch(caught => caught)
+
+    expect(isContentFilterError(error)).toBe(true)
+    expect(isContentFilterError(new ProviderRequestError("Bad request", "u", 400))).toBe(false)
+    expect(isContentFilterError(new ProviderRequestError("Content Exists Risk", "u", 500))).toBe(false)
+  })
+
+  it("passes the abort signal to fetch", async () => {
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(requestText(provider({}), { prompt: "P" }, { signal: controller.signal })).rejects.toThrow(/abort/i)
+    expect(recorded).toHaveLength(0)
   })
 })

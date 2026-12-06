@@ -789,3 +789,57 @@ describe("requestQueue – paced by the service", () => {
     expect(pace.rate).toBe(8)
   })
 })
+
+describe("requestQueue – abort signal", () => {
+  function abortableThunk(signals: AbortSignal[]) {
+    return (signal?: AbortSignal) => new Promise<string>((_, reject) => {
+      signals.push(signal!)
+      signal!.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")))
+    })
+  }
+
+  it("aborts the attempt on timeout and still treats it as a retryable timeout", async () => {
+    vi.useFakeTimers()
+    const unhandled = vi.fn()
+    process.on("unhandledRejection", unhandled)
+    const pace = new Pace({ minRate: 0.5, maxRate: 256, burstSeconds: 4 }, { rate: 8, ceiling: null })
+    const q = new RequestQueue({ ...baseConfig, rate: pace.rate, capacity: pace.capacity, pace, timeoutMs: 1_000, maxRetries: 1, baseRetryDelayMs: 100 })
+    const signals: AbortSignal[] = []
+
+    const promise = q.enqueue(abortableThunk(signals), Date.now(), "slow")
+    promise.catch(() => {})
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(signals).toHaveLength(1)
+    expect(signals[0].aborted).toBe(true)
+    expect(pace.snapshot()).toEqual({ rate: 4, ceiling: 8 })
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(signals).toHaveLength(2)
+    expect(signals[1]).not.toBe(signals[0])
+    await expect(promise).rejects.toThrow(/timed out/)
+    process.off("unhandledRejection", unhandled)
+    expect(unhandled).not.toHaveBeenCalled()
+  })
+
+  it("aborts every executing request when the queue fails", async () => {
+    vi.useFakeTimers()
+    const q = new RequestQueue({ ...baseConfig, rate: 10, capacity: 2 })
+    const signals: AbortSignal[] = []
+    const noBalance = Object.assign(new Error("Insufficient Balance"), { statusCode: 402 })
+
+    const slow = q.enqueue(abortableThunk(signals), Date.now(), "slow")
+    slow.catch(() => {})
+    const failing = q.enqueue(() => Promise.reject(noBalance), Date.now(), "failing")
+    failing.catch(() => {})
+    const waiting = q.enqueue(() => Promise.resolve("never"), Date.now(), "waiting")
+    waiting.catch(() => {})
+
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(signals[0].aborted).toBe(true)
+    await expect(slow).rejects.toBe(noBalance)
+    await expect(failing).rejects.toBe(noBalance)
+    await expect(waiting).rejects.toBe(noBalance)
+  })
+})

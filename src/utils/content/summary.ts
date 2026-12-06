@@ -10,6 +10,7 @@ export async function generateArticleSummary(
   title: string,
   textContent: string,
   providerConfig: ProviderConfig,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   const preparedText = cleanText(textContent)
 
@@ -25,7 +26,7 @@ Title: ${title}
 Content:
 ${preparedText}`
 
-    const summary = await requestText(providerConfig, { prompt, temperature: providerConfig.temperature })
+    const summary = await requestText(providerConfig, { prompt, temperature: providerConfig.temperature }, { signal })
 
     const cleanedSummary = summary.trim()
     logger.info("Generated article summary:", `${cleanedSummary.slice(0, 100)}...`)

@@ -157,7 +157,9 @@ function isQueueFatalRequestErrorMeta(meta: RequestErrorMeta): boolean {
     return true
   }
 
+  // 402: out of balance. Every queued request would fail the same way.
   return meta.statusCode === 401
+    || meta.statusCode === 402
     || meta.statusCode === 403
     || meta.statusCode === 404
 }

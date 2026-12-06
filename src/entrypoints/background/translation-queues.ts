@@ -13,6 +13,7 @@ import { normalizePromptContextValue } from "@/utils/host/translate/translate-te
 import { logger } from "@/utils/logger"
 import { onMessage } from "@/utils/message"
 import { getTranslatePrompt } from "@/utils/prompts/translate"
+import { isContentFilterError } from "@/utils/providers/request"
 import { BatchQueue } from "@/utils/request/batch-queue"
 import { Pace } from "@/utils/request/pace"
 import { RequestQueue } from "@/utils/request/request-queue"
@@ -25,12 +26,13 @@ export function parseBatchResult(result: string): string[] {
 export async function executeBatchTranslation<TContext>(
   dataList: TranslateBatchData<TContext>[],
   promptResolver: PromptResolver<TContext>,
+  signal?: AbortSignal,
 ): Promise<string[]> {
   const { langConfig, providerConfig, context } = dataList[0]
   const texts = dataList.map(d => d.text)
 
   const batchText = texts.join(`\n\n${BATCH_SEPARATOR}\n\n`)
-  const result = await executeTranslate(batchText, langConfig, providerConfig, promptResolver, { isBatch: true, context })
+  const result = await executeTranslate(batchText, langConfig, providerConfig, promptResolver, { isBatch: true, context, signal })
   return parseBatchResult(result)
 }
 
@@ -54,13 +56,13 @@ async function getOrGenerateWebPageSummary(
     return cached.summary
   }
 
-  const thunk = async () => {
+  const thunk = async (signal?: AbortSignal) => {
     const cachedAgain = await cacheDb.articleSummaryCache.get(cacheKey)
     if (cachedAgain) {
       return cachedAgain.summary
     }
 
-    const summary = await generateArticleSummary(webTitle, webContent, providerConfig)
+    const summary = await generateArticleSummary(webTitle, webContent, providerConfig, signal)
     if (!summary) {
       return ""
     }
@@ -145,19 +147,21 @@ function createTranslationQueues<TContext>(promptResolver: PromptResolver<TConte
       const hash = await sha256Hex(...dataList.map(d => d.hash))
       const earliestScheduleAt = Math.min(...dataList.map(d => d.scheduleAt))
 
-      const batchThunk = async (): Promise<string[]> => {
-        return await executeBatchTranslation(dataList, promptResolver)
+      const batchThunk = async (signal?: AbortSignal): Promise<string[]> => {
+        return await executeBatchTranslation(dataList, promptResolver, signal)
       }
 
       return requestQueueFor(dataList[0].providerConfig).enqueue(batchThunk, earliestScheduleAt, hash)
     },
     executeIndividual: async (data) => {
       const { text, langConfig, providerConfig, hash, scheduleAt, context } = data
-      const thunk = async () => {
-        return executeTranslate(text, langConfig, providerConfig, promptResolver, { context })
+      const thunk = async (signal?: AbortSignal) => {
+        return executeTranslate(text, langConfig, providerConfig, promptResolver, { context, signal })
       }
       return requestQueueFor(providerConfig).enqueue(thunk, scheduleAt, hash)
     },
+    // A paragraph the service refuses to translate should not take the rest of its batch down with it.
+    shouldSplitWithoutShrinking: isContentFilterError,
     onError: (error, context) => {
       const errorType = context.isFallback ? "Individual request" : "Batch request"
       logger.error(

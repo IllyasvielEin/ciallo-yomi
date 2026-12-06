@@ -6,7 +6,8 @@ import { defaultRequestRetryPolicy, getRequestErrorMeta } from "./retry-policy"
 
 export interface RequestTask {
   id: string
-  thunk: () => Promise<any>
+  /** Receives a signal that aborts when the attempt times out or the queue gives up. */
+  thunk: (signal?: AbortSignal) => Promise<any>
   promise: Promise<any>
   resolve: (value: any) => void
   reject: (error: any) => void
@@ -16,7 +17,7 @@ export interface RequestTask {
   drained: boolean
 }
 
-type QueuedRequestTask = RequestTask & { hash: string }
+type QueuedRequestTask = RequestTask & { hash: string, controller?: AbortController }
 
 export interface QueueOptions {
   rate: number // tokens/sec
@@ -51,7 +52,7 @@ export class RequestQueue {
     this.waitingQueue = new BinaryHeapPQ<QueuedRequestTask>()
   }
 
-  enqueue<T>(thunk: () => Promise<T>, scheduleAt: number, hash: string): Promise<T> {
+  enqueue<T>(thunk: (signal?: AbortSignal) => Promise<T>, scheduleAt: number, hash: string): Promise<T> {
     const duplicateTask = this.duplicateTask(hash)
     if (duplicateTask) {
       // console.info(`🔄 Found duplicate task for hash: ${hash}, returning existing promise`)
@@ -139,19 +140,24 @@ export class RequestQueue {
     // console.info(`🏃 Starting execution of task ${task.id} (attempt ${task.retryCount + 1}) at ${Date.now()}`)
 
     let timeoutId: NodeJS.Timeout | null = null
+    // Each attempt gets its own controller, so a timeout or a failed queue stops the request
+    // itself instead of leaving it open (and billed) in the background.
+    const controller = new AbortController()
+    task.controller = controller
+    let timeoutError: Error | undefined
 
     try {
-      // Create a timeout promise
-      const timeoutPromise = new Promise((_, reject) => {
+      const timeoutPromise = new Promise<never>((_, reject) => {
         timeoutId = setTimeout(() => {
-          // console.info(`⏰ Task ${task.id} timed out after ${this.options.timeoutMs}ms`)
-          reject(new Error(`Task ${task.id} timed out after ${this.options.timeoutMs}ms`))
+          timeoutError = new Error(`Task ${task.id} timed out after ${this.options.timeoutMs}ms`)
+          reject(timeoutError)
+          controller.abort(timeoutError)
         }, this.options.timeoutMs)
       })
 
-      // Race between the actual task and timeout
+      // Race between the actual task and timeout; the race also absorbs the thunk's later abort rejection.
       const result = await Promise.race([
-        task.thunk(),
+        task.thunk(controller.signal),
         timeoutPromise,
       ])
 
@@ -167,7 +173,9 @@ export class RequestQueue {
         task.resolve(result)
       }
     }
-    catch (error) {
+    catch (thrown) {
+      // A timed-out attempt counts as a timeout, whatever the aborted thunk threw.
+      const error = timeoutError ?? thrown
       // Clear timeout if it hasn't fired yet
       if (timeoutId) {
         clearTimeout(timeoutId)
@@ -221,6 +229,9 @@ export class RequestQueue {
         clearTimeout(timeoutId)
       }
 
+      if (task.controller === controller) {
+        task.controller = undefined
+      }
       if (this.executingTasks.get(task.hash) === task) {
         this.executingTasks.delete(task.hash)
       }
@@ -250,6 +261,7 @@ export class RequestQueue {
 
     for (const task of this.executingTasks.values()) {
       this.rejectDrainedTask(task, error)
+      task.controller?.abort(error)
     }
     this.executingTasks.clear()
   }
