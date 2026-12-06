@@ -24,7 +24,7 @@ import { prepareTranslationText } from "../text-preparation"
 import { setTranslationDirAndLang } from "../translation-attributes"
 import { createSpinnerInside, getTranslatedTextAndRemoveSpinner } from "../ui/spinner"
 import { isNumericContent } from "../ui/translation-utils"
-import { isTranslatingInWalk, MARK_ATTRIBUTES_REGEX, markTranslatingInWalk, originalNodesMap, unmarkTranslatingInWalk } from "./translation-state"
+import { isTranslatingInWalk, MARK_ATTRIBUTES_REGEX, markTranslating, originalNodesMap, unmarkTranslating } from "./translation-state"
 
 const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g
 
@@ -93,12 +93,13 @@ export async function translateNodesBilingualMode(
   if (transNodes.length === 0 || signal?.aborted) {
     return
   }
+  const attempt = { walkId, signal }
   try {
     // prevent duplicate translation
     if (isTranslatingInWalk(transNodes, walkId)) {
       return
     }
-    markTranslatingInWalk(transNodes, walkId)
+    markTranslating(transNodes, attempt)
 
     const lastNode = transNodes.at(-1)!
     const targetNode
@@ -113,7 +114,7 @@ export async function translateNodesBilingualMode(
         return
       }
       else {
-        unmarkTranslatingInWalk(nodes, walkId)
+        unmarkTranslating(transNodes, attempt)
         void translateNodesBilingualMode(nodes, walkId, config, toggle, forceBlockTranslation, signal, scope)
         return
       }
@@ -148,7 +149,7 @@ export async function translateNodesBilingualMode(
     }
     batchDOMOperation(insertOperation)
 
-    const realTranslatedText = await getTranslatedTextAndRemoveSpinner(nodes, textContent, spinner, translatedWrapperNode)
+    const realTranslatedText = await getTranslatedTextAndRemoveSpinner(nodes, textContent, spinner, translatedWrapperNode, signal)
     if (signal?.aborted)
       return
 
@@ -178,7 +179,7 @@ export async function translateNodesBilingualMode(
     )
   }
   finally {
-    unmarkTranslatingInWalk(transNodes, walkId)
+    unmarkTranslating(transNodes, attempt)
   }
 }
 
@@ -231,11 +232,12 @@ export async function translateNodeTranslationOnlyMode(
     return
   }
 
+  const attempt = { walkId, signal }
   try {
     if (isTranslatingInWalk(nodes, walkId)) {
       return
     }
-    markTranslatingInWalk(nodes, walkId)
+    markTranslating(nodes, attempt)
 
     const targetNode = transNodes.at(-1)!
 
@@ -256,7 +258,7 @@ export async function translateNodeTranslationOnlyMode(
       else {
         // Restoring puts the original nodes back once the batched DOM
         // operation runs; translate them again from the same `nodes`.
-        unmarkTranslatingInWalk(nodes, walkId)
+        unmarkTranslating(nodes, attempt)
         void translateNodeTranslationOnlyMode(nodes, walkId, config, toggle, signal, scope)
         return
       }
@@ -313,7 +315,7 @@ export async function translateNodeTranslationOnlyMode(
     }
     batchDOMOperation(insertOperation)
 
-    const realTranslatedText = await getTranslatedTextAndRemoveSpinner(nodes, textContent, spinner, translatedWrapperNode)
+    const realTranslatedText = await getTranslatedTextAndRemoveSpinner(nodes, textContent, spinner, translatedWrapperNode, signal)
     if (signal?.aborted)
       return
     const translatedText = realTranslatedText ? getDisplayTranslation(textContent, realTranslatedText) : realTranslatedText
@@ -350,6 +352,6 @@ export async function translateNodeTranslationOnlyMode(
     })
   }
   finally {
-    unmarkTranslatingInWalk(nodes, walkId)
+    unmarkTranslating(nodes, attempt)
   }
 }

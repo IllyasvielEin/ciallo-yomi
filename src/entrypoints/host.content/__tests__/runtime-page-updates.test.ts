@@ -253,3 +253,67 @@ it("waits for the viewport before translating a changed paragraph, and skips pag
   await settle()
   expect(hostContent.translationRequests).toEqual([TRUNCATED, EXPANDED])
 })
+
+it.each(["bilingual", "translationOnly"] as const)("%s: translates the expanded text when the site expands a paragraph while its translation is pending", async (mode) => {
+  document.body.innerHTML = `<article><p id="post">${TRUNCATED}</p></article>`
+  const post = document.querySelector("#post")!
+  const release = hostContent.holdTranslations()
+  await startIn(mode)
+  await vi.waitFor(() => expect(hostContent.translationRequests).toEqual([TRUNCATED]))
+  await vi.waitFor(() => expect(post.querySelector(".jiandao-spinner")).not.toBeNull())
+
+  ;(post.firstChild as Text).data = EXPANDED
+  // The old translation is still pending after the update check and the dwell.
+  await settle()
+  release()
+  await vi.waitFor(() => expect(post.textContent).toContain(`translated: ${EXPANDED}`))
+  await settle()
+  expect(hostContent.translationRequests).toEqual([TRUNCATED, EXPANDED])
+  expect(wrappersIn(post)).toHaveLength(1)
+  expect(post.querySelector(".jiandao-spinner")).toBeNull()
+  expect(post.textContent).not.toContain(`translated: ${TRUNCATED}`)
+
+  await stopPageTranslation()
+  expect(post.textContent).toBe(EXPANDED)
+})
+
+it.each(["bilingual", "translationOnly"] as const)("%s: a content script that replaces one with a pending translation translates the paragraph", async (mode) => {
+  document.body.innerHTML = `<article><p id="post">${TRUNCATED}</p></article>`
+  const post = document.querySelector("#post")!
+  const release = hostContent.holdTranslations()
+  await startIn(mode)
+  await vi.waitFor(() => expect(post.querySelector(".jiandao-spinner")).not.toBeNull())
+
+  // An extension update injects a new content script while the answer is pending.
+  hostContent.invalidate()
+  expect(wrappersIn(post)).toHaveLength(0)
+  await hostContent.start()
+  await vi.waitFor(() => expect(hostContent.translationRequests).toEqual([TRUNCATED, TRUNCATED]), { timeout: 3_000 })
+  release()
+  await vi.waitFor(() => expect(post.textContent).toContain(`translated: ${TRUNCATED}`))
+  await settle()
+  expect(wrappersIn(post)).toHaveLength(1)
+  expect(post.querySelector(".jiandao-spinner")).toBeNull()
+})
+
+it("translates a change of the text while a counter in the same paragraph keeps ticking", async () => {
+  document.body.innerHTML = `<article><p id="post"><span id="text">${TRUNCATED}</span> <span id="count">1</span> people watch.</p></article>`
+  const post = document.querySelector("#post")!
+  await startIn("bilingual")
+  await vi.waitFor(() => expect(wrappersIn(post)).toHaveLength(1))
+  await settle()
+
+  let count = 1
+  const ticking = setInterval(() => {
+    document.querySelector("#count")!.textContent = String(++count)
+  }, 100)
+  try {
+    ;(document.querySelector("#text")!.firstChild as Text).data = EXPANDED
+    // Without a latest check time, the check waits until the counter stops.
+    await vi.waitFor(() => expect(post.textContent).toContain(`translated: ${EXPANDED}`), { timeout: 4_000 })
+  }
+  finally {
+    clearInterval(ticking)
+  }
+  expect(wrappersIn(post)).toHaveLength(1)
+})

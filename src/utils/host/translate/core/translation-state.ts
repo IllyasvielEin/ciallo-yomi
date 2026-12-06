@@ -2,25 +2,35 @@ import { MARK_ATTRIBUTES } from "../../../constants/dom-labels"
 
 // State management for translation operations
 
+/** One translation of some nodes: the walk it belongs to, and the signal that ends it. */
+export interface TranslationAttempt {
+  walkId: string
+  signal?: AbortSignal
+}
+
 /**
- * The walk that is translating each node. A walk skips the nodes that it is
- * already translating, but a later walk translates them again: the earlier
- * walk may have ended, and its translation no longer changes the page.
+ * The attempt that is translating each node. An attempt skips the nodes that
+ * a live attempt of its walk is already translating. A later walk, or an
+ * attempt after an aborted one, translates them again: the earlier attempt no
+ * longer changes the page.
  */
-const translatingNodes = new WeakMap<ChildNode, string>()
+const translatingNodes = new WeakMap<ChildNode, TranslationAttempt>()
 
 export function isTranslatingInWalk(nodes: ChildNode[], walkId: string): boolean {
-  return nodes.every(node => translatingNodes.get(node) === walkId)
+  return nodes.every((node) => {
+    const attempt = translatingNodes.get(node)
+    return attempt?.walkId === walkId && !attempt.signal?.aborted
+  })
 }
 
-export function markTranslatingInWalk(nodes: ChildNode[], walkId: string): void {
-  nodes.forEach(node => translatingNodes.set(node, walkId))
+export function markTranslating(nodes: ChildNode[], attempt: TranslationAttempt): void {
+  nodes.forEach(node => translatingNodes.set(node, attempt))
 }
 
-/** Unmarks the nodes that this walk is translating, and keeps the marks of a later walk. */
-export function unmarkTranslatingInWalk(nodes: ChildNode[], walkId: string): void {
+/** Unmarks the nodes that this attempt is translating, and keeps the marks of a later one. */
+export function unmarkTranslating(nodes: ChildNode[], attempt: TranslationAttempt): void {
   nodes.forEach((node) => {
-    if (translatingNodes.get(node) === walkId)
+    if (translatingNodes.get(node) === attempt)
       translatingNodes.delete(node)
   })
 }

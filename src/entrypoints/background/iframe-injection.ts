@@ -25,6 +25,7 @@ interface InjectHostContentIntoTabIframesOptions {
 
 interface FrameInfo {
   frameId: number
+  documentId?: string
   url?: string
 }
 
@@ -202,6 +203,9 @@ export async function injectHostContentIntoTabIframes(
     .map(frame => injectHostContentIntoFrame({
       tabId,
       frameId: frame.frameId,
+      // The same key as the frame's own onCompleted injection, so that a
+      // frame that has the content script does not get a second one.
+      documentId: frame.documentId,
       url: frame.url,
     }, frames)))
 }

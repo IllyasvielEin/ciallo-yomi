@@ -47,6 +47,17 @@ const OWN_CONTENT = Symbol("own content")
  */
 type ParagraphOfNode = { paragraph: HTMLElement, translated: boolean } | typeof OWN_CONTENT | null
 
+/** Whether `node` is inside `ancestor`, also inside the shadow root of a host in it. */
+function isInside(ancestor: HTMLElement, node: Node): boolean {
+  if (ancestor.contains(node))
+    return true
+  for (let root = node.getRootNode(); root instanceof ShadowRoot; root = root.host.getRootNode()) {
+    if (ancestor.contains(root.host))
+      return true
+  }
+  return false
+}
+
 interface IPageTranslationManager {
   /**
    * Indicates whether the page translation is currently active
@@ -114,15 +125,19 @@ export class PageTranslationManager implements IPageTranslationManager {
   /**
    * The elements the walk skips as hidden or excluded, at the top of each
    * skipped subtree. A set, not a weak set, so that showing an ancestor can
-   * find the ones it contains; elements removed from the page are pruned.
+   * find the ones it contains; elements removed from the page are pruned
+   * after each batch of changes that removes elements.
    */
   private walkBlockedElements = new Set<HTMLElement>()
   /** The source text of each paragraph this walk translated, to tell when the site changes it. */
   private paragraphSources = new WeakMap<HTMLElement, string>()
   /** Aborts the pending translation of a paragraph whose text changed. */
   private paragraphControllers = new Map<HTMLElement, AbortController>()
-  /** The scheduled checks of translated paragraphs the site changed. */
-  private paragraphUpdateTimers = new Map<HTMLElement, ReturnType<typeof setTimeout>>()
+  /**
+   * The scheduled checks of translated paragraphs the site changed, and the
+   * time by which each check runs although the site keeps changing it.
+   */
+  private paragraphUpdateTimers = new Map<HTMLElement, { timer: ReturnType<typeof setTimeout>, deadline: number }>()
   private paragraphUpdateCounts = new WeakMap<HTMLElement, number>()
   /**
    * The translation-only wrapper that replaced each original node. The site
@@ -344,7 +359,7 @@ export class PageTranslationManager implements IPageTranslationManager {
     this.walkBlockedElements = new Set()
     this.paragraphSources = new WeakMap()
     this.paragraphControllers.clear()
-    this.paragraphUpdateTimers.forEach(timer => clearTimeout(timer))
+    this.paragraphUpdateTimers.forEach(({ timer }) => clearTimeout(timer))
     this.paragraphUpdateTimers.clear()
     this.paragraphUpdateCounts = new WeakMap()
     this.detachedOriginalWrappers = new WeakMap()
@@ -631,12 +646,24 @@ export class PageTranslationManager implements IPageTranslationManager {
         this.walkBlockedElements.delete(element)
         continue
       }
-      if (ancestors.some(ancestor => ancestor !== element && ancestor.contains(element)) && !this.isWalkBlockedElement(element, scope)) {
+      if (ancestors.some(ancestor => ancestor !== element && isInside(ancestor, element)) && !this.isWalkBlockedElement(element, scope)) {
         this.walkBlockedElements.delete(element)
         revealed.push(element)
       }
     }
     return revealed
+  }
+
+  /**
+   * Forgets the blocked elements that left the page, so that a feed that
+   * adds and removes rows does not keep the removed ones. An original node
+   * that a translation-only wrapper replaced is still part of the page.
+   */
+  private pruneWalkBlockedElements(): void {
+    for (const element of this.walkBlockedElements) {
+      if (!element.isConnected && !this.isInDetachedOriginal(element))
+        this.walkBlockedElements.delete(element)
+    }
   }
 
   /**
@@ -665,17 +692,21 @@ export class PageTranslationManager implements IPageTranslationManager {
 
     const newContent: HTMLElement[] = []
     const attributeTargets = new Set<HTMLElement>()
+    let removesElements = false
     for (const record of records) {
       if (record.type === "characterData") {
         this.noteTextChange(record.target, walkId, newContent)
       }
       else if (record.type === "childList") {
         this.sortChildListRecord(record, observer, walkId, newContent)
+        removesElements ||= [...record.removedNodes].some(isHTMLElement)
       }
       else if (record.type === "attributes" && isHTMLElement(record.target) && !record.target.closest(`.${CONTENT_WRAPPER_CLASS}`)) {
         attributeTargets.add(record.target)
       }
     }
+    if (removesElements && this.walkBlockedElements.size)
+      this.pruneWalkBlockedElements()
 
     if (newContent.length || attributeTargets.size) {
       void this.handleStructureChanges(walkId, newContent, attributeTargets)
@@ -758,7 +789,7 @@ export class PageTranslationManager implements IPageTranslationManager {
     for (const element of attributeTargets) {
       if (this.didChangeToWalkable(element, scope))
         revealed.push(element)
-      else if (element.firstElementChild && !this.walkBlockedElements.has(element))
+      else if ((element.firstElementChild || element.shadowRoot) && !this.walkBlockedElements.has(element))
         ancestors.push(element)
     }
     if (ancestors.length && this.walkBlockedElements.size)
@@ -867,7 +898,9 @@ export class PageTranslationManager implements IPageTranslationManager {
   }
 
   /**
-   * Checks the paragraph again once the site stops changing it. Each further
+   * Checks the paragraph again once the site stops changing it, or at the
+   * latest twice the delay after the first change, so that a counter ticking
+   * in the paragraph does not hold back a change of its text. Each further
    * update of the same paragraph waits twice as long.
    */
   private scheduleParagraphUpdate(paragraph: HTMLElement, changed: Node): void {
@@ -875,14 +908,18 @@ export class PageTranslationManager implements IPageTranslationManager {
     const changedElement = isHTMLElement(changed) ? changed : changed.parentElement
     if (!walkId || this.isInHoverRestoredParagraph(paragraph) || (changedElement && this.isInHoverRestoredParagraph(changedElement)))
       return
-    clearTimeout(this.paragraphUpdateTimers.get(paragraph))
+    const scheduled = this.paragraphUpdateTimers.get(paragraph)
+    clearTimeout(scheduled?.timer)
     const updates = this.paragraphUpdateCounts.get(paragraph) ?? 0
     const delay = Math.min(PARAGRAPH_UPDATE_DELAY_MS * 2 ** updates, PARAGRAPH_UPDATE_MAX_DELAY_MS)
-    this.paragraphUpdateTimers.set(paragraph, setTimeout(() => {
+    const now = Date.now()
+    const deadline = scheduled?.deadline ?? now + 2 * delay
+    const timer = setTimeout(() => {
       this.paragraphUpdateTimers.delete(paragraph)
       if (walkId === this.walkId)
         this.updateChangedParagraph(paragraph, walkId)
-    }, delay))
+    }, Math.min(delay, deadline - now))
+    this.paragraphUpdateTimers.set(paragraph, { timer, deadline })
   }
 
   /**

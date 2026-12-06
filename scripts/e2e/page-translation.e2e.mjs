@@ -436,3 +436,40 @@ it("user expands a post in translation-only mode: Given a translated post whose 
   assert.equal(await page.evaluate(() => document.querySelector("#text").firstChild === window.originalText), true, "the site's own text node is back")
   assert.equal(await page.locator("#thread").textContent(), `${THREAD_START}…${THREAD_REST}`)
 })
+
+for (const mode of ["bilingual", "translationOnly"]) {
+  it(`user expands a post while its translation is pending (${mode}): Given a slow service and a post translating, When the site expands it in place and the old answer arrives later, Then the expanded text gets one translation and showing the original gives the expanded text`, async () => {
+    await setUpService()
+    await updateTranslateConfig({ mode })
+    const page = await openPage(`/show-more-pending-${mode}`, SHOW_MORE_PAGE)
+    const releaseAnswers = service.holdAnswers()
+    let since
+    try {
+      await page.locator("h1").click()
+      await page.keyboard.press("Alt+E")
+      await page.locator("#post .jiandao-spinner").waitFor({ timeout: 20_000 })
+      assert.ok(wasSent(TRUNCATED_POST), "the truncated post reached the service")
+      since = service.translationRequests().length
+      await page.locator("#more").click()
+      // Longer than the update check and the dwell: the old answer is still pending.
+      await page.waitForTimeout(1_400)
+    }
+    finally {
+      releaseAnswers()
+    }
+
+    for (let tries = 0; tries < 100 && !wasSent(EXPANDED_POST, since); tries++)
+      await page.waitForTimeout(100)
+    assert.ok(wasSent(EXPANDED_POST, since), "the expanded post reached the service")
+    await page.waitForFunction(() => document.querySelectorAll("#post .jiandao-translated-content-wrapper").length === 1
+      && !document.querySelector("#post .jiandao-spinner")
+      && document.querySelector("#post .jiandao-translated-content-wrapper").textContent.startsWith("【译】"), undefined, { timeout: 20_000 })
+    await page.waitForTimeout(1_000)
+    assert.equal(service.translationRequests().slice(since).filter(messages => messages.at(-1).content.includes(EXPANDED_POST)).length, 1, "the expanded post was sent once")
+    assert.equal(await translationsIn(page, "#post"), 1, "the post has one translation")
+
+    await page.keyboard.press("Alt+E")
+    await page.waitForFunction(() => !document.querySelector(".jiandao-translated-content-wrapper"), undefined, { timeout: 10_000 })
+    assert.equal(await page.locator("#post").textContent(), EXPANDED_POST)
+  })
+}

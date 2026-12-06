@@ -79,14 +79,23 @@ export function createSpinnerInside(translatedWrapperNode: HTMLElement): HTMLEle
   return spinner
 }
 
+/**
+ * Translates the text for the wrapper and removes its spinner. If `signal`
+ * aborts while the translation is pending, the wrapper leaves the page at
+ * once: the translation will not fill it, and a later walk translates the
+ * paragraph again only where no wrapper is left.
+ */
 export async function getTranslatedTextAndRemoveSpinner(
   nodes: ChildNode[],
   textContent: string,
   spinner: HTMLElement,
   translatedWrapperNode: HTMLElement,
+  signal?: AbortSignal,
 ): Promise<string | undefined> {
   let translatedText: string | undefined
   let succeeded = false
+  const removeWrapper = () => translatedWrapperNode.remove()
+  signal?.addEventListener("abort", removeWrapper, { once: true })
 
   try {
     translatedText = await translateTextForPage(textContent)
@@ -114,6 +123,7 @@ export async function getTranslatedTextAndRemoveSpinner(
     translatedWrapperNode.appendChild(container)
   }
   finally {
+    signal?.removeEventListener("abort", removeWrapper)
     spinner.remove()
     trackTranslationFinished(succeeded)
   }

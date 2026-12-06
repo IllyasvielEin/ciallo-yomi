@@ -222,6 +222,21 @@ describe("setupIframeInjection", () => {
     }
   })
 
+  it("does not inject again into a frame document that its own navigation already injected", async () => {
+    const { injectHostContentIntoTabIframes } = await import("../iframe-injection")
+    const { onCompleted } = await setupSubject()
+    getAllFramesMock.mockResolvedValue([
+      { ...createFrame(0, "https://example.com/app", -1), documentId: "top-doc" },
+      { ...createFrame(2, "https://example.com/frame"), documentId: "doc-1" },
+    ])
+
+    await onCompleted(createDetails())
+    // The top frame starts page translation again, as after a route change.
+    await injectHostContentIntoTabIframes(currentTabId)
+
+    expect(executeScriptMock).toHaveBeenCalledOnce()
+  })
+
   it("falls back to frameIds targeting when documentId is unavailable", async () => {
     const { onCompleted } = await setupSubject()
 

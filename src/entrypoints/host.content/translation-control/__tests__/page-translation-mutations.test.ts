@@ -520,4 +520,47 @@ describe("pageTranslationManager mutation re-walk", () => {
 
     manager.stop()
   })
+  it("forgets the hidden elements of rows that the site removes", async () => {
+    const manager = new PageTranslationManager()
+    await manager.start()
+    // The set is private; its size is what grows when removed rows stay in it.
+    const blocked = () => (manager as unknown as { walkBlockedElements: Set<HTMLElement> }).walkBlockedElements.size
+    const before = blocked()
+
+    for (let batch = 0; batch < 3; batch++) {
+      const rows = Array.from({ length: 100 }, () => Object.assign(document.createElement("article"), {
+        innerHTML: `<p>Row text</p><div class="closed">Row menu</div>`,
+      }))
+      document.body.append(...rows)
+      await flushDomUpdates()
+      expect(blocked()).toBe(before + 100)
+      rows.forEach(row => row.remove())
+      await flushDomUpdates()
+      expect(blocked()).toBe(before)
+    }
+
+    manager.stop()
+  })
+
+  it("translates a paragraph in a shadow root that its host shows by changing its class", async () => {
+    document.body.innerHTML = `<div id="host" class="collapsed"></div>`
+    const host = document.getElementById("host") as HTMLElement
+    host.attachShadow({ mode: "open" }).innerHTML = `<p class="detail" id="detail">Shadow detail</p>`
+    const detail = host.shadowRoot!.getElementById("detail") as HTMLElement
+    // The shadow root's style hides the detail while its host is collapsed.
+    mockIsDontWalkIntoAndDontTranslateAsChildElement.mockImplementation((element: HTMLElement) => isBlockedForTraversal(element)
+      || (element.classList.contains("detail") && (element.getRootNode() as ShadowRoot).host?.classList.contains("collapsed")))
+
+    const manager = new PageTranslationManager()
+    await manager.start()
+    await flushDomUpdates()
+    const observer = intersectionObservers[0]
+    expect(observer.observe).not.toHaveBeenCalledWith(detail)
+
+    host.className = "expanded"
+    await flushDomUpdates()
+    expect(observer.observe).toHaveBeenCalledWith(detail)
+
+    manager.stop()
+  })
 })
