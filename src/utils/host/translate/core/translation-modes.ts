@@ -38,17 +38,23 @@ function getDisplayTranslation(sourceText: string, translatedText: string | unde
     : translatedText
 }
 
+const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6"
+
+function isInHeading(node: Node): boolean {
+  return !!(isHTMLElement(node) ? node : node.parentElement)?.closest(HEADING_SELECTOR)
+}
+
 /**
  * Text not worth a request: no letters, a number, a single character, the
  * target language already, or, in the "main" scope, only metadata such as
- * a date or a count.
+ * a date or a count. A heading is never metadata, even "Science Today".
  */
-function isUntranslatableText(text: string, config: Config, scope: TranslationScope | null): boolean {
+function isUntranslatableText(text: string, config: Config, scope: TranslationScope | null, node: Node): boolean {
   const words = withoutFormulaPlaceholders(text).trim()
   return !words
     || isNumericContent(words)
     || shouldFilterSmallParagraph(words)
-    || (scope === "main" && isMetadataText(words))
+    || (scope === "main" && !isInHeading(node) && isMetadataText(words))
     || isParagraphInTargetLanguage(words, config.language.targetCode)
 }
 
@@ -115,7 +121,7 @@ export async function translateNodesBilingualMode(
 
     const formulas: Element[] = []
     const textContent = transNodes.map(node => extractTextContent(node, config, scope, formulas)).join("").trim()
-    if (isUntranslatableText(textContent, config, scope))
+    if (isUntranslatableText(textContent, config, scope, targetNode))
       return
 
     const ownerDoc = getOwnerDocument(targetNode)
@@ -257,7 +263,7 @@ export async function translateNodeTranslationOnlyMode(
     }
 
     const innerTextContent = transNodes.map(node => extractTextContent(node, config, scope)).join("")
-    if (isUntranslatableText(innerTextContent, config, scope))
+    if (isUntranslatableText(innerTextContent, config, scope, targetNode))
       return
 
     const cleanTextContent = (content: string): string => {
@@ -323,7 +329,12 @@ export async function translateNodeTranslationOnlyMode(
     }
 
     translatedWrapperNode.innerHTML = translatedText
-    insertFormulaCopies(translatedWrapperNode, formulas)
+    if (!insertFormulaCopies(translatedWrapperNode, formulas)) {
+      // The translation lost a formula placeholder: keep the original, with
+      // its formulas, instead of a translation without them.
+      batchDOMOperation(() => translatedWrapperNode.remove())
+      return
+    }
 
     // Batch final DOM mutations to reduce layout thrashing
     batchDOMOperation(() => {

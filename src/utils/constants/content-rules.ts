@@ -7,8 +7,14 @@
 /** Elements that never hold article text: code, media, chrome and form controls. */
 export const SKIP_TAGS: ReadonlySet<string> = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "CANVAS", "IFRAME", "OBJECT", "VIDEO", "AUDIO", "NAV", "HEADER", "FOOTER", "ASIDE", "FORM", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "MENU", "DIALOG"])
 
-/** ARIA landmark, widget and status roles of page chrome. */
-export const SKIP_ROLES: ReadonlySet<string> = new Set(["navigation", "banner", "contentinfo", "complementary", "search", "menu", "menubar", "dialog", "toolbar", "tablist", "button", "switch", "tooltip", "status", "alert"])
+/** ARIA landmark and widget roles of page chrome. */
+export const SKIP_ROLES: ReadonlySet<string> = new Set(["navigation", "banner", "contentinfo", "complementary", "search", "menu", "menubar", "dialog", "toolbar", "tablist"])
+
+/**
+ * Control and status roles skipped in the main scope only. The page summary
+ * keeps them: an alert in an article, such as an install note, is context.
+ */
+export const CONTROL_AND_STATUS_ROLES: ReadonlySet<string> = new Set(["button", "switch", "tooltip", "status", "alert"])
 
 /**
  * Autocomplete and pickers skipped in the main scope: translating

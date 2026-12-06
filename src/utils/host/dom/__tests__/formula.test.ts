@@ -53,7 +53,7 @@ describe("formula placeholders", () => {
     const before = formulas.map(formula => formula.outerHTML)
     const translation = document.createElement("span")
     translation.innerHTML = "令 ⟦0⟧ 表示嵌入维度，⟦ 1 ⟧ 表示头数。⟦7⟧"
-    insertFormulaCopies(translation, formulas)
+    expect(insertFormulaCopies(translation, formulas)).toBe(true)
 
     const copies = translation.querySelectorAll("math")
     expect(copies).toHaveLength(2)
@@ -65,5 +65,39 @@ describe("formula placeholders", () => {
     // The formulas in the page stay where they were, unchanged.
     expect(formulas.map(formula => formula.outerHTML)).toEqual(before)
     expect(formulas.every(formula => formula.closest("#para"))).toBe(true)
+  })
+
+  it.each([
+    ["a missing placeholder", "测量值在允许范围内。"],
+    ["a placeholder of no formula", "请检查数值 ⟦9⟧。"],
+  ])("tells when the translation lost a formula through %s", (_, text) => {
+    document.body.innerHTML = LATEXML
+    const translation = document.createElement("span")
+    translation.innerHTML = text.replace("。", " ⟦1⟧。")
+    expect(insertFormulaCopies(translation, [...document.querySelectorAll("math")])).toBe(false)
+  })
+
+  it("keeps a MathJax SVG copy drawing its own glyphs once the formula leaves the page", () => {
+    document.body.innerHTML = `<p id="para">Sum <mjx-container class="MathJax" jax="SVG"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 -750 900 750"><defs><path id="MJX-1-TEX-I-1D465" d="M0 0L400 0L400 400Z"></path><clipPath id="MJX-1-clip"><rect width="900" height="750"></rect></clipPath></defs><g clip-path="url(#MJX-1-clip)"><use data-c="1D465" xlink:href="#MJX-1-TEX-I-1D465"></use><use href="#MJX-1-TEX-I-1D465"></use><use xlink:href="#MJX-SVG-global-cache-glyph"></use></g></svg></mjx-container> grows.</p>`
+    const formula = document.querySelector("mjx-container")!
+    const before = formula.outerHTML
+    const translation = document.createElement("span")
+    translation.innerHTML = "⟦0⟧ 之和 ⟦0⟧"
+    expect(insertFormulaCopies(translation, [formula])).toBe(true)
+    formula.remove()
+
+    const [first, second] = translation.querySelectorAll("mjx-container")
+    const glyph = first.querySelector("path")!
+    const clip = first.querySelector("clipPath")!
+    expect(glyph.id).toMatch(/^MJX-1-TEX-I-1D465-ciallo-copy-\d+$/)
+    const uses = first.querySelectorAll("use")
+    expect(uses[0].getAttributeNS("http://www.w3.org/1999/xlink", "href")).toBe(`#${glyph.id}`)
+    expect(uses[1].getAttribute("href")).toBe(`#${glyph.id}`)
+    expect(first.querySelector("g")!.getAttribute("clip-path")).toBe(`url(#${clip.id})`)
+    // A reference to an id outside the formula, such as the global font cache, stays.
+    expect(uses[2].getAttributeNS("http://www.w3.org/1999/xlink", "href")).toBe("#MJX-SVG-global-cache-glyph")
+    // Each copy has ids of its own, none of them the page's.
+    expect(second.querySelector("path")!.id).not.toBe(glyph.id)
+    expect(formula.outerHTML).toBe(before)
   })
 })

@@ -307,3 +307,33 @@ it("user shows the original of a translation-only paragraph with a formula: Give
   assert.equal(await page.locator("#prose").innerHTML(), originalProse)
   assert.ok(await page.evaluate(() => document.querySelector("#prose math") === window.formula && window.formula.outerHTML === window.formulaHTML), "the same formula element is back, unchanged")
 })
+
+// A MathJax 3 SVG formula with its glyphs in local <defs>, as the default "local" font cache writes it.
+const MATHJAX_SVG = `<mjx-container class="MathJax" jax="SVG"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2.2ex" height="1.6ex" viewBox="0 -750 1000 750"><defs><path id="MJX-1-TEX-I-1D465" d="M0 -700L480 -700L480 0L0 0Z"></path></defs><g transform="scale(1,-1)"><use data-c="1D465" xlink:href="#MJX-1-TEX-I-1D465"></use></g></svg></mjx-container>`
+
+it("user reads formulas in translation-only mode: Given a MathJax SVG formula and a paragraph whose translation loses its placeholder, When the page is translated, Then the SVG copy still draws its glyph and the other paragraph keeps its original formula", async () => {
+  await setUpService()
+  await updateTranslateConfig({ mode: "translationOnly" })
+  // The fake service answers with the first 24 characters of a paragraph: the first keeps its placeholder, the second loses it.
+  const page = await openPage("/formula-svg", `<h1>Formulas</h1><main>
+<p id="svg">Sum ${MATHJAX_SVG} of the squares.</p>
+<p id="missing">The measured value stays within the allowed range <math alttext="x"><mi>x</mi></math> at all times.</p>
+</main>`)
+  const glyphWidth = () => page.evaluate(() => document.querySelector("#svg use").getBBox().width)
+  const originalWidth = await glyphWidth()
+  assert.ok(originalWidth > 0, "the glyph draws before translation")
+  const originalMissing = await page.locator("#missing").innerHTML()
+
+  await page.locator("h1").click()
+  await page.keyboard.press("Alt+E")
+  await page.waitForFunction(() => document.querySelector("#svg").textContent.startsWith("【译】") && !document.querySelector("#svg .jiandao-spinner"), undefined, { timeout: 20_000 })
+  assert.equal(await page.locator("#svg mjx-container").count(), 1, "only the copy of the formula shows")
+  assert.equal(await glyphWidth(), originalWidth, "the copy draws its glyph after the formula left the page")
+
+  for (let tries = 0; tries < 100 && !sentTexts().includes("The measured value"); tries++)
+    await page.waitForTimeout(100)
+  assert.match(sentTexts(), /The measured value stays within the allowed range ⟦0⟧/, "the paragraph with the formula was sent")
+  await page.waitForTimeout(1_000)
+  assert.equal(await translationsIn(page, "#missing"), 0, "a translation without the formula is not shown")
+  assert.equal(await page.locator("#missing").innerHTML(), originalMissing, "the paragraph keeps its original text and formula")
+})

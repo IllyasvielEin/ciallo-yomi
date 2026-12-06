@@ -107,3 +107,12 @@ it("translates a README and its heading and skips its code block, branch button 
   const requests = await settledRequests(readme, "Getting started")
   expect(requests.toSorted()).toEqual([readme, "Getting started"].toSorted())
 })
+
+it("translates headings and short sentences with a date word in the main scope, and skips a date line", async () => {
+  const body = "The weekly science column looks at what researchers learned from the long summer of field work."
+  document.body.innerHTML = `<article><h1>Science Today</h1><h4>Lessons from July 2023</h4><p>${body}</p><p>Try again today.</p><p>Updated: Oct 12, 2024</p></article>`
+  await storeConfig(configWithMode("bilingual"))
+  await hostContent.start()
+  const requests = await settledRequests("Science Today", "Lessons from July 2023", body, "Try again today.")
+  expect(requests.toSorted()).toEqual(["Science Today", "Lessons from July 2023", body, "Try again today."].toSorted())
+})

@@ -55,24 +55,68 @@ export function outerHTMLWithFormulaPlaceholders(element: Element, formulas: Ele
   return copy.outerHTML
 }
 
+const LOCAL_URL_REF_RE = /url\(\s*['"]?#([^'")\s]+)['"]?\s*\)/g
+let copyCount = 0
+
+/**
+ * A copy of `formula` that does not take the ids, and with them the links,
+ * of the formula in the page. An id that the formula itself refers to, such
+ * as a glyph in the <defs> of a MathJax SVG that a <use> draws, gets a new
+ * name in the copy, and so do the references to it: the copy keeps drawing
+ * after the formula leaves the page. References to ids outside the formula,
+ * such as the MathJax global font cache, stay as they are.
+ */
 function copyOfFormula(formula: Element): Element {
   const copy = formula.cloneNode(true) as Element
-  // The copy must not take the ids, and with them the links, of the formula in the page.
-  copy.removeAttribute("id")
-  copy.querySelectorAll("[id]").forEach(element => element.removeAttribute("id"))
+  const elements = [copy, ...copy.querySelectorAll("*")]
+  const ownIds = new Map<string, Element>()
+  for (const element of elements) {
+    if (element.id) {
+      ownIds.set(element.id, element)
+      element.removeAttribute("id")
+    }
+  }
+  if (ownIds.size === 0)
+    return copy
+
+  const suffix = `-ciallo-copy-${++copyCount}`
+  const renamed = (id: string): string | null => {
+    const target = ownIds.get(id)
+    if (!target)
+      return null
+    target.id = id + suffix
+    return target.id
+  }
+  for (const element of elements) {
+    for (const attribute of [...element.attributes]) {
+      if (attribute.localName === "href" && attribute.value.startsWith("#")) {
+        const id = renamed(attribute.value.slice(1))
+        if (id)
+          attribute.value = `#${id}`
+      }
+      else if (attribute.value.includes("url(")) {
+        attribute.value = attribute.value.replace(LOCAL_URL_REF_RE, (reference, ref: string) => {
+          const id = renamed(ref)
+          return id ? `url(#${id})` : reference
+        })
+      }
+    }
+  }
   return copy
 }
 
 /**
  * Replaces each placeholder in the text of `container` with a copy of its
- * formula. A placeholder of no formula is removed.
+ * formula. A placeholder of no formula is removed. Returns whether every
+ * formula got a copy: a translation that lost a placeholder lost a formula.
  */
-export function insertFormulaCopies(container: Element, formulas: readonly Element[]): void {
+export function insertFormulaCopies(container: Element, formulas: readonly Element[]): boolean {
   if (formulas.length === 0)
-    return
+    return true
   const doc = container.ownerDocument
   const walker = doc.createTreeWalker(container, NodeFilter.SHOW_TEXT)
   const texts: Text[] = []
+  const placed = new Set<number>()
   while (walker.nextNode())
     texts.push(walker.currentNode as Text)
 
@@ -89,9 +133,12 @@ export function insertFormulaCopies(container: Element, formulas: readonly Eleme
         return
       }
       const formula = formulas[Number(part)]
-      if (formula)
+      if (formula) {
         fragment.append(copyOfFormula(formula))
+        placed.add(Number(part))
+      }
     })
     text.replaceWith(fragment)
   }
+  return placed.size === formulas.length
 }

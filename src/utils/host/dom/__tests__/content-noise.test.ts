@@ -70,6 +70,8 @@ describe("metadata text", () => {
     "Ask Question",
     "Show HN: I built a database in 3 weeks",
     "東京都は日本の首都である。",
+    "Try again today.",
+    "Lessons from July 2023",
   ])("keeps %j", (text) => {
     expect(isMetadataText(text)).toBe(false)
   })
@@ -239,5 +241,26 @@ describe("table label cells", () => {
     document.body.innerHTML = TABLE
     layOut("#value", 480)
     expectKept("#value")
+  })
+
+  it.each([
+    ["a thead", `<thead><tr><th id="head">Status</th><th>Meaning</th></tr></thead>`],
+    ["column headers", `<tr><th id="head" scope="col">Status</th><th scope="col">Meaning</th></tr>`],
+  ])("keeps the narrow cells of a data table with %s", (_, header) => {
+    document.body.innerHTML = `<table><caption>Review states</caption>${header}<tbody><tr><td id="state">Pending</td><td id="meaning">Awaiting review</td></tr></tbody></table>`
+    for (const selector of ["#head", "#state", "#meaning"])
+      layOut(selector, 77)
+    expectKept("#head")
+    expectKept("#state")
+    expectKept("#meaning")
+  })
+})
+
+describe("dominant main", () => {
+  it("does not measure the page's paragraphs when no main can hold the article", () => {
+    document.body.innerHTML = `<article><p id="para">${PROSE}</p><div id="box">Short box</div></article>`
+    const scan = vi.spyOn(document.body, "querySelectorAll")
+    expectKept("#box")
+    expect(scan).not.toHaveBeenCalled()
   })
 })

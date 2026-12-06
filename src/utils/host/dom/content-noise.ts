@@ -195,6 +195,10 @@ function isTableLabelCell(element: HTMLElement): boolean {
     return true
   if ((element.parentElement?.children.length ?? 0) < 2)
     return false
+  // A table with column headers holds data in every column, however narrow.
+  const table = element.closest("table")
+  if (table && (table.tHead || table.querySelector("th[scope='col']")))
+    return false
   // Read the layout last, only for the few cells that got this far.
   const { width } = element.getBoundingClientRect()
   return width > 0 && width <= MAX_NARROW_CELL_WIDTH
@@ -216,8 +220,8 @@ function findDominantMain(doc: Document): Element | null {
       bestChars = chars
     }
   }
-  const pageChars = doc.body ? proseChars(doc.body) : 0
-  const dominant = best && bestChars >= MIN_MAIN_PROSE_CHARS && bestChars >= pageChars * MIN_MAIN_PROSE_SHARE ? best : null
+  // Measure the whole page only for a main that could hold the article.
+  const dominant = best && bestChars >= MIN_MAIN_PROSE_CHARS && bestChars >= (doc.body ? proseChars(doc.body) : 0) * MIN_MAIN_PROSE_SHARE ? best : null
   dominantMains.set(doc, dominant)
   return dominant
 }
@@ -298,8 +302,9 @@ const MAX_METADATA_CHARS = 120
  * Text that is only metadata: a date ("Asked 3 years ago", "July 2023"), a
  * count ("Viewed 10k times") or a line of them split by "|", "·" or "•"
  * ("120 points by alice 2 hours ago | 45 comments"). Once the dates, counts
- * and separators are taken out, at most two words remain, or four on a
- * split line. A sentence never counts.
+ * and separators are taken out, at most one word, a label such as "Asked",
+ * remains, or four on a split line: "Try again today." is a sentence. A
+ * sentence never counts.
  */
 export function isMetadataText(text: string): boolean {
   const normalized = text.replace(/\s+/g, " ").trim()
@@ -312,5 +317,5 @@ export function isMetadataText(text: string): boolean {
   if (withoutData === normalized)
     return false
   const remaining = countWords(withoutData.replace(SEPARATOR_RE, " ").replace(/[|·•]/g, " "))
-  return remaining <= (separators > 0 ? 4 : 2)
+  return remaining <= (separators > 0 ? 4 : 1)
 }

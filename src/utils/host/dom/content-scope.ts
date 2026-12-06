@@ -1,6 +1,6 @@
 import type { TranslationScope } from "@/types/config/translate"
 import type { SiteContentRule } from "@/utils/constants/site-content-rules"
-import { FORM_WIDGET_ROLES, SKIP_ROLES, SKIP_TAGS } from "@/utils/constants/content-rules"
+import { CONTROL_AND_STATUS_ROLES, FORM_WIDGET_ROLES, SKIP_ROLES, SKIP_TAGS } from "@/utils/constants/content-rules"
 import { SITE_CONTENT_RULES } from "@/utils/constants/site-content-rules"
 import { isMainScopeNoise } from "./content-noise"
 
@@ -31,7 +31,7 @@ export function isExcludedByScope(
   const role = element.getAttribute("role") ?? ""
   const skippedTag = SKIP_TAGS.has(element.tagName)
     && (element.tagName !== "HEADER" || !element.closest("article, main"))
-  if (skippedTag || SKIP_ROLES.has(role) || FORM_WIDGET_ROLES.has(role) || element.hasAttribute("aria-autocomplete"))
+  if (skippedTag || SKIP_ROLES.has(role) || CONTROL_AND_STATUS_ROLES.has(role) || FORM_WIDGET_ROLES.has(role) || element.hasAttribute("aria-autocomplete"))
     return true
 
   if (!rule)

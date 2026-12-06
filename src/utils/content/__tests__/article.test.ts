@@ -55,6 +55,13 @@ describe("extractArticleText", () => {
     expect(extractArticleText(doc)).toBe("Just a line\nAnd another")
   })
 
+  it("keeps alerts and status notes in the article", () => {
+    const doc = page(`<article><p>${PARAGRAPH}</p><p role="alert">Install the CLI before you run the examples below.</p><p role="status">This page was last reviewed for version 3.</p></article>`)
+    const text = extractArticleText(doc)
+    expect(text).toContain("Install the CLI")
+    expect(text).toContain("last reviewed for version 3")
+  })
+
   it("returns an empty string for an empty document", () => {
     expect(extractArticleText(page(""))).toBe("")
   })
