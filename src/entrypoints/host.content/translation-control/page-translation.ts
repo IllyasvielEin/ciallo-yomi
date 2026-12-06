@@ -42,6 +42,14 @@ interface IPageTranslationManager {
    * the tab-level page translation session.
    */
   restart: () => Promise<void>
+
+  /**
+   * Translates the paragraph that contains `target`, or restores it when it
+   * is already translated. Works whether or not page translation is active,
+   * ignores the translation scope, and leaves the tab's page translation
+   * state alone. Paragraphs already in the target language stay as they are.
+   */
+  toggleParagraphTranslation: (target: Element) => Promise<void>
 }
 
 export class PageTranslationManager implements IPageTranslationManager {
@@ -172,6 +180,9 @@ export class PageTranslationManager implements IPageTranslationManager {
   stop(): void {
     this.stopInternal({ notify: true })
   }
+
+  // TODO(track-a): implement; see IPageTranslationManager.toggleParagraphTranslation.
+  async toggleParagraphTranslation(_target: Element): Promise<void> {}
 
   async restart(): Promise<void> {
     if (!this.isPageTranslating) {

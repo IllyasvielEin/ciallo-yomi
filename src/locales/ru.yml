@@ -97,6 +97,7 @@ options:
       title: Стиль перевода
       custom: Свой CSS
       presets:
+        soft: Туманно-синий
         line: Тонкая линия
         default: Нет
         weakened: Приглушённый

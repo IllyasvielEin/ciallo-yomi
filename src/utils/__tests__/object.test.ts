@@ -31,7 +31,7 @@ describe("deepMerge", () => {
 
     expect(result.language).toEqual({ ...DEFAULT_CONFIG.language, targetCode: "jpn" })
     expect(result.translate.customPromptsConfig.patterns).toEqual([{ id: "new", name: "New", systemPrompt: "", prompt: "new" }])
-    expect(result.translate.page).toEqual({ shortcut: "Alt+T" })
+    expect(result.translate.page).toEqual({ ...DEFAULT_CONFIG.translate.page, shortcut: "Alt+T" })
     expect(result.translate.enableAIContentAware).toBe(DEFAULT_CONFIG.translate.enableAIContentAware)
     expect(result.translate.mode).toBe("translationOnly")
 

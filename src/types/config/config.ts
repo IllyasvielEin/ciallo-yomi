@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { langCodeISO6393Schema, langLevel } from "@/definitions"
 import { FEATURE_PROVIDER_DEFS } from "@/utils/constants/feature-providers"
+import { isPageTranslationShortcutEmpty, normalizePageTranslationShortcut } from "@/utils/page-translation-shortcut"
 import { providersConfigSchema } from "./provider"
 import { translateConfigSchema } from "./translate"
 
@@ -18,7 +19,7 @@ const languageSchema = z.object({
  * (utils/config/migrate.ts); a stored config with no path to this version
  * is cleared.
  */
-export const CONFIG_VERSION = 1
+export const CONFIG_VERSION = 2
 
 // Complete config schema
 export const configSchema = z.object({
@@ -31,6 +32,17 @@ export const configSchema = z.object({
   }).prefault({}),
   translate: translateConfigSchema,
 }).superRefine((data, ctx) => {
+  const pageShortcut = data.translate.page.shortcut
+  const hoverShortcut = data.translate.hover.shortcut
+  if (!isPageTranslationShortcutEmpty(pageShortcut) && !isPageTranslationShortcutEmpty(hoverShortcut)
+    && normalizePageTranslationShortcut(pageShortcut) === normalizePageTranslationShortcut(hoverShortcut)) {
+    ctx.addIssue({
+      code: "custom",
+      message: "The hover paragraph shortcut must differ from the page translation shortcut.",
+      path: ["translate", "hover", "shortcut"],
+    })
+  }
+
   const providerIdsSet = new Set(data.providersConfig.map(p => p.id))
 
   for (const def of Object.values(FEATURE_PROVIDER_DEFS)) {

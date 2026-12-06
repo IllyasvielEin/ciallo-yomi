@@ -97,6 +97,7 @@ options:
       title: 翻訳のスタイル
       custom: カスタム CSS
       presets:
+        soft: ミストブルー
         line: 細線
         default: なし
         weakened: 淡色

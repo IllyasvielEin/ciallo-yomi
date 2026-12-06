@@ -15,7 +15,18 @@ export const DEFAULT_MAX_CHARACTER_PER_BATCH = 1000
 export const DEFAULT_MAX_ITEMS_PER_BATCH = 4
 
 export const DEFAULT_AUTO_TRANSLATE_SHORTCUT_KEY = "Alt+E"
+/** Translates or restores the paragraph under the pointer. */
+export const DEFAULT_HOVER_TRANSLATE_SHORTCUT_KEY = "Alt+Q"
+export const DEFAULT_TRANSLATION_SCOPE = "main" as const
 
-/** Paragraphs this far below the viewport are translated before they scroll in. */
-export const PRELOAD_MARGIN_PX = 1000
+/**
+ * Paragraphs this far outside the viewport count as near it. Kept small so
+ * a page only pays for what is about to be read.
+ */
+export const PRELOAD_MARGIN_PX = 150
 export const PRELOAD_THRESHOLD = 0
+/**
+ * A paragraph must stay near the viewport this long before it is queued, so
+ * paragraphs a fast scroll passes over send no request.
+ */
+export const SCROLL_DWELL_MS = 180

@@ -97,6 +97,7 @@ options:
       title: Translation style
       custom: Custom CSS
       presets:
+        soft: Mist blue
         line: Hairline
         default: None
         weakened: Muted

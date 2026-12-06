@@ -97,6 +97,7 @@ options:
       title: 译文样式
       custom: 自定义 CSS
       presets:
+        soft: 雾蓝衬底
         line: 左侧细线
         default: 无
         weakened: 淡化

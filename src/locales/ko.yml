@@ -97,6 +97,7 @@ options:
       title: 번역 스타일
       custom: 사용자 지정 CSS
       presets:
+        soft: 미스트 블루
         line: 가는 선
         default: 없음
         weakened: 흐리게

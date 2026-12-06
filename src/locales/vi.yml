@@ -97,6 +97,7 @@ options:
       title: Kiểu bản dịch
       custom: CSS tùy chỉnh
       presets:
+        soft: Xanh sương
         line: Đường mảnh
         default: Không
         weakened: Nhạt

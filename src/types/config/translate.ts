@@ -5,6 +5,16 @@ import { isPageTranslationShortcutEmpty, isValidConfiguredPageTranslationShortcu
 export const TRANSLATION_MODES = ["bilingual", "translationOnly"] as const
 export const translationModeSchema = z.enum(TRANSLATION_MODES)
 
+/**
+ * Which part of a page is translated. "main" skips page chrome (navigation,
+ * sidebars, header and footer outside the article, forms, autocomplete) and,
+ * on sites with a built-in rule, keeps to the rule's content selectors.
+ * "full" translates everything the walk reaches, as before.
+ */
+export const TRANSLATION_SCOPES = ["main", "full"] as const
+export const translationScopeSchema = z.enum(TRANSLATION_SCOPES)
+export type TranslationScope = z.infer<typeof translationScopeSchema>
+
 // Translation node style preset (excluding 'custom' - controlled by isCustom flag)
 export const translationNodeStylePresetSchema = z.enum(TRANSLATION_NODE_STYLE)
 export type TranslationNodeStylePreset = z.infer<typeof translationNodeStylePresetSchema>
@@ -66,6 +76,11 @@ export const translateConfigSchema = z.object({
   providerId: z.string().nonempty(),
   mode: translationModeSchema,
   page: z.object({
+    shortcut: pageTranslationShortcutSchema,
+    scope: translationScopeSchema,
+  }),
+  /** Translates or restores the paragraph under the pointer; works without page translation. */
+  hover: z.object({
     shortcut: pageTranslationShortcutSchema,
   }),
   enableAIContentAware: z.boolean(),

@@ -1,6 +1,8 @@
 import type { z } from "zod"
 import type { Config } from "@/types/config/config"
 import { CONFIG_VERSION, configSchema } from "@/types/config/config"
+import { DEFAULT_HOVER_TRANSLATE_SHORTCUT_KEY, DEFAULT_TRANSLATION_SCOPE } from "@/utils/constants/translate"
+import { isPageTranslationShortcutEmpty, normalizePageTranslationShortcut } from "@/utils/page-translation-shortcut"
 
 /** Describe schema issues without stored values, which can contain API keys. */
 function describeConfigIssues(error: z.ZodError): string {
@@ -21,7 +23,33 @@ export type ConfigMigration = (config: Record<string, unknown>) => Record<string
  * are kept for every version a released build wrote, so an install that
  * skipped several releases still reaches the current shape.
  */
-export const CONFIG_MIGRATIONS: Readonly<Record<number, ConfigMigration>> = {}
+export const CONFIG_MIGRATIONS: Readonly<Record<number, ConfigMigration>> = {
+  2: addScopeAndHoverShortcut,
+}
+
+/**
+ * Version 2 adds `translate.page.scope` and `translate.hover`. Existing
+ * values are kept; the hover shortcut starts empty when the reader already
+ * put the page shortcut on its default key.
+ */
+function addScopeAndHoverShortcut(config: Record<string, unknown>): Record<string, unknown> {
+  const translate = config.translate
+  if (!isRecord(translate))
+    return config
+  const page = isRecord(translate.page) ? translate.page : {}
+  const hover = isRecord(translate.hover) ? translate.hover : {}
+  const pageShortcut = typeof page.shortcut === "string" ? page.shortcut : ""
+  const hoverTaken = !isPageTranslationShortcutEmpty(pageShortcut)
+    && normalizePageTranslationShortcut(pageShortcut) === normalizePageTranslationShortcut(DEFAULT_HOVER_TRANSLATE_SHORTCUT_KEY)
+  return {
+    ...config,
+    translate: {
+      ...translate,
+      page: { ...page, scope: page.scope ?? DEFAULT_TRANSLATION_SCOPE },
+      hover: { ...hover, shortcut: hover.shortcut ?? (hoverTaken ? "" : DEFAULT_HOVER_TRANSLATE_SHORTCUT_KEY) },
+    },
+  }
+}
 
 /**
  * Jiandao 1.1.0 stored configs without `version`; their shape is version 1.

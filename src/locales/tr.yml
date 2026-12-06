@@ -97,6 +97,7 @@ options:
       title: Çeviri stili
       custom: Özel CSS
       presets:
+        soft: Sis mavisi
         line: İnce çizgi
         default: Yok
         weakened: Soluk

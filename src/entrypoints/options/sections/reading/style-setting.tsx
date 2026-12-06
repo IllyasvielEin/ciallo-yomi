@@ -9,6 +9,7 @@ import { CSSEditor } from "./css-editor"
 
 const PRESET_LABEL_KEY = {
   default: "options.reading.style.presets.default",
+  soft: "options.reading.style.presets.soft",
   line: "options.reading.style.presets.line",
   weakened: "options.reading.style.presets.weakened",
   textColor: "options.reading.style.presets.textColor",
@@ -23,7 +24,7 @@ const PRESET_LABEL_KEY = {
  * The presets offered. The others stay valid for configs that already use
  * them and show up as an extra chip while selected.
  */
-const OFFERED_PRESETS: readonly TranslationNodeStylePreset[] = ["line", "default", "weakened", "textColor", "background"]
+const OFFERED_PRESETS: readonly TranslationNodeStylePreset[] = ["soft", "line", "default", "weakened", "textColor", "background"]
 
 const CUSTOM_CHOICE = "custom"
 

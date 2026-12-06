@@ -4,6 +4,7 @@ import type { Config } from "@/types/config/config"
 import { createStore } from "jotai"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { storage } from "#imports"
+import { CONFIG_VERSION } from "@/types/config/config"
 import { CONFIG_STORAGE_KEY, DEFAULT_CONFIG } from "@/utils/constants/config"
 import { configAtom, writeConfigAtom } from "../config"
 
@@ -31,12 +32,12 @@ it("user opens settings without an install event: Given a versionless service, W
   const store = createStore()
   const unsubscribe = store.sub(configAtom, () => {})
   try {
-    await vi.waitFor(() => expect(store.get(configAtom)).toEqual({ ...legacy, version: 1 }))
+    await vi.waitFor(() => expect(store.get(configAtom)).toEqual({ ...legacy, version: CONFIG_VERSION }))
     expect(await storage.getItem(STORAGE_ITEM)).toEqual(legacy)
 
     const updated = { ...legacy, translate: { ...legacy.translate, mode: "translationOnly" } }
     await storage.setItem(STORAGE_ITEM, updated)
-    await vi.waitFor(() => expect(store.get(configAtom)).toEqual({ ...updated, version: 1 }))
+    await vi.waitFor(() => expect(store.get(configAtom)).toEqual({ ...updated, version: CONFIG_VERSION }))
     expect(await storage.getItem(STORAGE_ITEM)).toEqual(updated)
   }
   finally {

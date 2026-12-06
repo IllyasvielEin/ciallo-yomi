@@ -29,6 +29,25 @@ export function resolvePromptReplacementValue(value: string | null | undefined, 
   return typeof value === "string" && value.trim() !== "" ? value : fallback
 }
 
+/**
+ * Places the batch rules in a system prompt. For provider prefix caches
+ * (DeepSeek and others match the longest identical prefix), the parts that
+ * are the same on every page come first: the translation rules, then the
+ * batch rules, then the first section that uses a page token
+ * ({{webTitle}}, {{webDescription}}, {{webContent}}, {{webSummary}}) and
+ * everything after it. A prompt without page tokens gets the rules appended.
+ *
+ * TODO(track-a): move the batch rules ahead of the page-token section; this
+ * still appends them, as before.
+ */
+export function composeTranslateSystemPrompt(systemPrompt: string, isBatch: boolean): string {
+  if (!isBatch)
+    return systemPrompt
+  return `${systemPrompt}
+
+${DEFAULT_BATCH_TRANSLATE_PROMPT}`
+}
+
 export function getTranslatePromptFromConfig(
   translateConfig: Pick<Config["translate"], "customPromptsConfig">,
   targetLang: string,
@@ -54,12 +73,7 @@ export function getTranslatePromptFromConfig(
     prompt = customPrompt?.prompt ?? DEFAULT_TRANSLATE_PROMPT
   }
 
-  // For batch mode, append batch rules to system prompt
-  if (options?.isBatch) {
-    systemPrompt = `${systemPrompt}
-
-${DEFAULT_BATCH_TRANSLATE_PROMPT}`
-  }
+  systemPrompt = composeTranslateSystemPrompt(systemPrompt, options?.isBatch === true)
 
   // Build title and summary replacement values
   const title = resolvePromptReplacementValue(options?.context?.webTitle, "No title available")

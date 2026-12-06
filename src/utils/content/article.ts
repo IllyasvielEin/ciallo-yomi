@@ -5,8 +5,8 @@
  * fallback is the whole body.
  */
 
-const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "CANVAS", "IFRAME", "OBJECT", "VIDEO", "AUDIO", "NAV", "HEADER", "FOOTER", "ASIDE", "FORM", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "MENU", "DIALOG"])
-const SKIP_ROLES = new Set(["navigation", "banner", "contentinfo", "complementary", "search", "menu", "menubar", "dialog", "toolbar", "tablist"])
+import { SKIP_ROLES, SKIP_TAGS } from "@/utils/constants/content-rules"
+
 const BLOCK_TAGS = new Set(["P", "DIV", "SECTION", "ARTICLE", "MAIN", "LI", "UL", "OL", "PRE", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6", "TD", "TH", "TR", "DD", "DT", "DL", "FIGCAPTION", "BR", "HR", "TABLE"])
 const PARAGRAPH_SELECTOR = "p, li, pre, blockquote, h1, h2, h3, h4, h5, h6, td, dd, figcaption"
 const NOISE_RE = /\b(?:nav|menu|sidebar|footer|header|comment|share|social|related|promo|ads?|advert|cookie|popup|modal|breadcrumb|widget|banner)\b/i

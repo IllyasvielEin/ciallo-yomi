@@ -50,6 +50,29 @@ describe("migrateStoredConfig", () => {
   })
 })
 
+describe("config version 2", () => {
+  function asVersion1(config: typeof DEFAULT_CONFIG, pageShortcut = config.translate.page.shortcut): Record<string, unknown> {
+    const { hover: _, ...translate } = config.translate
+    const { scope: __, ...page } = translate.page
+    return { ...config, version: 1, translate: { ...translate, page: { ...page, shortcut: pageShortcut } } }
+  }
+
+  it("adds the main scope and the default hover shortcut to a version 1 config", () => {
+    expect(migrateStoredConfig(asVersion1(DEFAULT_CONFIG))).toEqual({ ok: true, config: DEFAULT_CONFIG })
+  })
+
+  it("leaves the hover shortcut empty when the page shortcut already uses its key", () => {
+    const result = migrateStoredConfig(asVersion1(DEFAULT_CONFIG, "Alt+Q"))
+    expect(result.ok && result.config.translate.hover.shortcut).toBe("")
+    expect(result.ok && result.config.translate.page).toEqual({ shortcut: "Alt+Q", scope: "main" })
+  })
+
+  it("rejects a hover shortcut equal to the page shortcut", () => {
+    const config = { ...DEFAULT_CONFIG, translate: { ...DEFAULT_CONFIG.translate, hover: { shortcut: DEFAULT_CONFIG.translate.page.shortcut } } }
+    expect(migrateStoredConfig(config).ok).toBe(false)
+  })
+})
+
 describe("upgradeConfigVersion", () => {
   const migrations = {
     2: (config: Record<string, unknown>) => ({ ...config, steps: ["2"] }),

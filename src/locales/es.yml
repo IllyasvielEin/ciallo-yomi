@@ -97,6 +97,7 @@ options:
       title: Estilo de la traducción
       custom: CSS personalizado
       presets:
+        soft: Azul niebla
         line: Línea fina
         default: Ninguno
         weakened: Atenuado
