@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Config } from "@/types/config/config"
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { createStore, Provider } from "jotai"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
@@ -11,6 +11,7 @@ import { clearClipboard } from "@/utils/clipboard"
 import { CONFIG_STORAGE_KEY, DEFAULT_CONFIG } from "@/utils/constants/config"
 import { DEFAULT_TRANSLATE_PROMPT } from "@/utils/constants/prompt"
 import { highlightedPrefixes, isWordPrefixHighlightRegistered, stubHighlightRegistry } from "@/utils/host/__tests__/highlight-registry-fake"
+import { formatPageTranslationShortcut } from "@/utils/page-translation-shortcut"
 import { checkConnection } from "@/utils/providers/test-connection"
 import App from "../app"
 
@@ -80,6 +81,37 @@ describe("settings page", () => {
     expect(screen.queryByText(/options\.advanced|options\.appearance/)).toBeNull()
     // The shortcut is named after the action it runs.
     expect(screen.getByLabelText("options.shortcut.togglePage")).toBeInTheDocument()
+  })
+
+  it("sets the translation scope last in the reading group, in both display modes", async () => {
+    const { store } = await renderSettings(configured)
+    const scope = () => screen.getByRole("group", { name: "options.reading.scope.title" })
+
+    expect(screen.getByText("options.reading.scope.description")).toBeInTheDocument()
+    expect(within(scope()).getByRole("button", { name: "options.reading.scope.main" })).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(within(scope()).getByRole("button", { name: "options.reading.scope.full" }))
+    await waitFor(() => expect(store.get(configAtom).translate.page.scope).toBe("full"))
+
+    fireEvent.click(screen.getByRole("button", { name: "options.reading.mode.translationOnly" }))
+    await waitFor(() => expect(screen.queryByRole("group", { name: "options.reading.style.title" })).toBeNull())
+    expect(scope()).toBeInTheDocument()
+  })
+
+  it("records the hover shortcut separately and refuses the page shortcut's keys", async () => {
+    const { store } = await renderSettings(configured)
+    const hover = screen.getByLabelText("options.shortcut.hoverParagraph")
+    expect(screen.getByText("options.shortcut.hoverParagraphDescription")).toBeInTheDocument()
+
+    fireEvent.focus(hover)
+    fireEvent.keyDown(document, { key: "H", altKey: true, code: "KeyH" })
+    await waitFor(() => expect(store.get(configAtom).translate.hover.shortcut).toBe("Alt+H"))
+    expect(store.get(configAtom).translate.page.shortcut).toBe(DEFAULT_CONFIG.translate.page.shortcut)
+
+    // The page shortcut's own keys are not written to the hover row.
+    fireEvent.focus(screen.getByLabelText("options.shortcut.hoverParagraph"))
+    fireEvent.keyDown(document, { key: "E", altKey: true, code: "KeyE" })
+    await waitFor(() => expect(screen.getByLabelText("options.shortcut.hoverParagraph")).toHaveValue(formatPageTranslationShortcut("Alt+H")))
+    expect(store.get(configAtom).translate.hover.shortcut).toBe("Alt+H")
   })
 
   it("previews each reading group above its settings and follows each change", async () => {

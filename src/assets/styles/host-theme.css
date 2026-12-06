@@ -1,8 +1,8 @@
-/* Colors injected into host pages. Vermilion marks translations; see design/Palette.html. */
+/* Colors injected into host pages. Mist blue marks translations; see design/Palette.html. */
 :root {
   --jiandao-primary: #1b2455;
-  --jiandao-brand: #f24a2c;
-  --jiandao-brand-strong: #c2331a;
+  --jiandao-brand: #5b7fa6;
+  --jiandao-brand-strong: #44658a;
   --jiandao-foreground: #ffffff;
   --jiandao-muted: #f1f3f6;
   --jiandao-muted-foreground: #626978;
@@ -11,8 +11,8 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --jiandao-primary: #eceef4;
-    --jiandao-brand: #ff6e52;
-    --jiandao-brand-strong: #ff8a73;
+    --jiandao-brand: #7fa3c9;
+    --jiandao-brand-strong: #a3c0dd;
     --jiandao-foreground: #13151c;
     --jiandao-muted: #20232e;
     --jiandao-muted-foreground: #9097a6;

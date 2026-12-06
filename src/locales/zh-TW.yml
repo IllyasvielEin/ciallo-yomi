@@ -1,5 +1,5 @@
-name: 簡道翻譯
-extName: 簡道翻譯
+name: Ciallo Yomi
+extName: Ciallo Yomi
 extDescription: 翻譯你正在讀的網頁，其他什麼都不做。
 languageCombobox:
   searchLanguages: 搜尋語言…
@@ -13,6 +13,9 @@ popup:
   displayMode: 顯示方式
   bilingual: 雙語對照
   translationOnly: 僅顯示譯文
+  scope: 翻譯範圍
+  scopeMain: 僅正文
+  scopeFull: 整頁
   translate: 翻譯此頁
   showOriginal: 顯示原文
   translating: 翻譯中
@@ -30,7 +33,7 @@ popup:
     description: 在設定頁貼上 agent 產生的設定，就能翻譯。
     openSettings: 前往設定
     resetTitle: 需要重新設定翻譯服務
-    resetDescription: 簡道更新了設定格式，舊設定無法沿用，已清除。在設定頁貼上 agent 產生的設定，就能繼續翻譯。
+    resetDescription: Ciallo Yomi 更新了設定格式，舊設定無法沿用，已清除。在設定頁貼上 agent 產生的設定，就能繼續翻譯。
 errorRecovery:
   title: 應用程式發生異常
   description: 已進入復原模式。請重新整理頁面或重設設定後再試一次。
@@ -54,7 +57,7 @@ options:
       description: 把說明交給你的 agent。它會用你的金鑰驗證翻譯服務的設定，放進剪貼簿，你貼到下面。
     reset:
       title: 需要重新設定翻譯服務
-      description: 簡道更新了設定格式，舊設定無法沿用，已清除。把說明交給你的 agent，它會用你的金鑰驗證翻譯服務的設定，放進剪貼簿，你貼到下面。
+      description: Ciallo Yomi 更新了設定格式，舊設定無法沿用，已清除。把說明交給你的 agent，它會用你的金鑰驗證翻譯服務的設定，放進剪貼簿，你貼到下面。
     copyInstructions: 複製給 agent 的說明
     copied: 已複製
     edit: 修改
@@ -90,6 +93,11 @@ options:
       title: 顯示方式
       bilingual: 雙語對照
       translationOnly: 僅顯示譯文
+    scope:
+      title: 翻譯範圍
+      description: 僅正文時略過導覽列、側欄、頁首頁尾和表單；X 等網站只翻貼文和文章正文。
+      main: 僅正文
+      full: 整頁
     wordPrefixEmphasis:
       title: 英文字首加粗
       description: 將每個英文單字的前半部分加粗。
@@ -142,18 +150,20 @@ options:
   shortcut:
     title: 快速鍵
     togglePage: 翻譯此頁 / 顯示原文
+    hoverParagraph: 翻譯滑鼠所指段落 / 還原
+    hoverParagraphDescription: 滑鼠停在一段文字上按下，只翻這一段；再按一次還原。不用開啟整頁翻譯。
 translation:
   sameLanguage: 來源語言和目標語言必須不同
-  noApiKey: 尚未填入 API 金鑰。請點一下工具列上的簡道翻譯圖示進行設定。
+  noApiKey: 尚未填入 API 金鑰。請點一下工具列上的 Ciallo Yomi 圖示進行設定。
   failed: 翻譯失敗
   retry: 重試
   unknownError: 發生錯誤
 agentInstructions:
   noConfiguration: （尚未設定）
   text: |
-    我在用瀏覽器擴充功能簡道翻譯（Jiandao）翻譯網頁，請幫我設定它的翻譯服務。
+    我在用瀏覽器擴充功能 Ciallo Yomi 翻譯網頁，請幫我設定它的翻譯服務。
     先閱讀說明：$1
-    照說明操作：問清楚我要用哪家服務、API 金鑰在哪裡；用我的金鑰依說明裡的請求範本驗證，直到請求成功；把翻譯服務的設定 JSON 寫入我的剪貼簿；最後告訴我在簡道翻譯設定頁的「翻譯服務」裡貼上並套用。
+    照說明操作：問清楚我要用哪家服務、API 金鑰在哪裡；用我的金鑰依說明裡的請求範本驗證，直到請求成功；把翻譯服務的設定 JSON 寫入我的剪貼簿；最後告訴我在 Ciallo Yomi 設定頁的「翻譯服務」裡貼上並套用。
     我目前的設定（金鑰已遮蔽）：
     $2
 shortcutKeySelector:

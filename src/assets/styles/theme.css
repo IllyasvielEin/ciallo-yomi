@@ -73,7 +73,7 @@
   /*
    * The logo's palette (design/Palette.html): cool neutrals, a deep ink
    * navy for filled controls, the logo navy for links and focus, and
-   * vermilion only for what marks a translation.
+   * mist blue only for what marks a translation.
    */
   --rf-background: #f7f8fa;
   --rf-foreground: #151a2d;
@@ -83,7 +83,7 @@
   --rf-popover-foreground: #151a2d;
   --rf-primary: #1b2455;
   --rf-primary-foreground: #ffffff;
-  --rf-brand: #f24a2c;
+  --rf-brand: #5b7fa6;
   --rf-brand-foreground: #ffffff;
   --rf-secondary: #eef0f4;
   --rf-secondary-foreground: #626978;
@@ -110,7 +110,7 @@
   --rf-popover-foreground: #eceef4;
   --rf-primary: #eceef4;
   --rf-primary-foreground: #13151c;
-  --rf-brand: #ff6e52;
+  --rf-brand: #7fa3c9;
   --rf-brand-foreground: #13151c;
   --rf-secondary: #262a36;
   --rf-secondary-foreground: #9097a6;

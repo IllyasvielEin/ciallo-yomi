@@ -3,7 +3,7 @@ import { useId } from "react"
 import { i18n } from "#imports"
 import { SegmentedControl } from "@/components/segmented-control"
 import { Switch } from "@/components/ui/switch"
-import { TRANSLATION_MODES } from "@/types/config/translate"
+import { TRANSLATION_MODES, TRANSLATION_SCOPES } from "@/types/config/translate"
 import { configFieldsAtomMap } from "@/utils/atoms/config"
 import { SettingsGroup, SettingsRow, SettingsSection } from "../../components/settings-section"
 import { EnglishPreview, TranslationPreview } from "./previews"
@@ -12,6 +12,11 @@ import { StyleSetting } from "./style-setting"
 const MODE_LABEL_KEY = {
   bilingual: "options.reading.mode.bilingual",
   translationOnly: "options.reading.mode.translationOnly",
+} as const
+
+const SCOPE_LABEL_KEY = {
+  main: "options.reading.scope.main",
+  full: "options.reading.scope.full",
 } as const
 
 /**
@@ -42,6 +47,19 @@ export function ReadingSection() {
           />
           {/* The translation style applies to bilingual display only. */}
           {translateConfig.mode === "bilingual" && <StyleSetting />}
+          <SettingsRow
+            label={i18n.t("options.reading.scope.title")}
+            description={i18n.t("options.reading.scope.description")}
+            control={(
+              <SegmentedControl
+                size="sm"
+                aria-label={i18n.t("options.reading.scope.title")}
+                value={translateConfig.page.scope}
+                options={TRANSLATION_SCOPES.map(scope => ({ value: scope, label: i18n.t(SCOPE_LABEL_KEY[scope]) }))}
+                onChange={scope => void setTranslateConfig({ page: { ...translateConfig.page, scope } })}
+              />
+            )}
+          />
         </SettingsGroup>
         <SettingsGroup caption={i18n.t("options.reading.allPages")}>
           <EnglishPreview />

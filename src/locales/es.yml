@@ -1,5 +1,5 @@
-name: Jiandao
-extName: Jiandao
+name: Ciallo Yomi
+extName: Ciallo Yomi
 extDescription: Traduce la página web que estás leyendo y nada más.
 languageCombobox:
   searchLanguages: Buscar idiomas…
@@ -13,6 +13,9 @@ popup:
   displayMode: Visualización
   bilingual: Bilingüe
   translationOnly: Solo traducción
+  scope: Alcance
+  scopeMain: Solo el texto
+  scopeFull: Toda la página
   translate: Traducir esta página
   showOriginal: Mostrar original
   translating: Traduciendo
@@ -30,7 +33,7 @@ popup:
     description: Pega en la página de ajustes la configuración que genera tu agente y podrás traducir.
     openSettings: Configurar en ajustes
     resetTitle: Vuelve a configurar el servicio de traducción
-    resetDescription: Jiandao cambió el formato de su configuración y la anterior no se pudo conservar, así que se borró. Pega en la página de ajustes la configuración que genera tu agente para volver a traducir.
+    resetDescription: Ciallo Yomi cambió el formato de su configuración y la anterior no se pudo conservar, así que se borró. Pega en la página de ajustes la configuración que genera tu agente para volver a traducir.
 errorRecovery:
   title: Algo salió mal
   description: El modo de recuperación está activo. Actualiza la página o restablece la configuración y vuelve a intentarlo.
@@ -54,7 +57,7 @@ options:
       description: Pasa las instrucciones a tu agente. Verificará la configuración del servicio con tu clave y la dejará en el portapapeles; pégala abajo.
     reset:
       title: Vuelve a configurar el servicio de traducción
-      description: Jiandao cambió el formato de su configuración y la anterior no se pudo conservar, así que se borró. Pasa las instrucciones a tu agente. Verificará la configuración del servicio con tu clave y la dejará en el portapapeles; pégala abajo.
+      description: Ciallo Yomi cambió el formato de su configuración y la anterior no se pudo conservar, así que se borró. Pasa las instrucciones a tu agente. Verificará la configuración del servicio con tu clave y la dejará en el portapapeles; pégala abajo.
     copyInstructions: Copiar instrucciones para tu agente
     copied: Copiado
     edit: Editar
@@ -90,6 +93,11 @@ options:
       title: Visualización
       bilingual: Bilingüe
       translationOnly: Solo traducción
+    scope:
+      title: Alcance de la traducción
+      description: Con solo el texto se omiten la navegación, las barras laterales, los encabezados y pies, y los formularios; en sitios como X solo se traducen las publicaciones y el texto de los artículos.
+      main: Solo el texto
+      full: Toda la página
     wordPrefixEmphasis:
       title: Negrita al inicio de las palabras en inglés
       description: Pone en negrita la primera mitad de cada palabra en inglés.
@@ -142,18 +150,20 @@ options:
   shortcut:
     title: Atajo
     togglePage: Traducir esta página / Mostrar original
+    hoverParagraph: Traducir el párrafo bajo el puntero / Restaurar
+    hoverParagraphDescription: Pulsa con el puntero sobre un párrafo para traducir solo ese; vuelve a pulsar para restaurarlo. No hace falta activar la traducción de la página.
 translation:
   sameLanguage: Los idiomas de origen y destino deben ser diferentes
-  noApiKey: Primero añade una clave API. Haz clic en el icono de Jiandao en la barra de herramientas para configurarla.
+  noApiKey: Primero añade una clave API. Haz clic en el icono de Ciallo Yomi en la barra de herramientas para configurarla.
   failed: Error de traducción
   retry: Reintentar
   unknownError: Algo salió mal
 agentInstructions:
   noConfiguration: (aún ninguna)
   text: |
-    Uso la extensión de navegador Jiandao (简道翻译) para traducir páginas web. Configura su servicio de traducción, por favor.
+    Uso la extensión de navegador Ciallo Yomi para traducir páginas web. Configura su servicio de traducción, por favor.
     Lee primero la guía: $1
-    Síguela: pregúntame qué servicio quiero y dónde está mi clave de API. Verifica con mi clave usando la plantilla de solicitud de la guía hasta que una solicitud funcione. Escribe el JSON de configuración del servicio en mi portapapeles. Después dime que lo pegue en "Servicio de traducción" de la página de ajustes de Jiandao y lo aplique.
+    Síguela: pregúntame qué servicio quiero y dónde está mi clave de API. Verifica con mi clave usando la plantilla de solicitud de la guía hasta que una solicitud funcione. Escribe el JSON de configuración del servicio en mi portapapeles. Después dime que lo pegue en "Servicio de traducción" de la página de ajustes de Ciallo Yomi y lo aplique.
     Mi configuración actual, con la clave oculta:
     $2
 shortcutKeySelector:

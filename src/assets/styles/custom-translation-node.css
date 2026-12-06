@@ -5,6 +5,27 @@
   padding-left: 12px;
 }
 
+.jiandao-translated-block-content[data-jiandao-custom-translation-style="soft"] {
+  border-left: 3px solid var(--jiandao-brand);
+  background-color: color-mix(in srgb, var(--jiandao-brand) 8%, transparent);
+  padding: 6px 12px;
+  border-radius: 0 6px 6px 0;
+}
+
+.jiandao-translated-inline-content[data-jiandao-custom-translation-style="soft"] {
+  background-color: color-mix(in srgb, var(--jiandao-brand) 10%, transparent);
+  border-radius: 3px;
+  padding: 0 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+@media (prefers-color-scheme: dark) {
+  .jiandao-translated-block-content[data-jiandao-custom-translation-style="soft"] {
+    background-color: color-mix(in srgb, var(--jiandao-brand) 12%, transparent);
+  }
+}
+
 [data-jiandao-custom-translation-style="blur"] {
   filter: blur(4px);
   opacity: 0.75;

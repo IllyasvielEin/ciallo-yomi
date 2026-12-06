@@ -10,19 +10,39 @@ import { SetupPromptCard } from "./components/setup-prompt-card"
 import { TranslateButton } from "./components/translate-button"
 import { usePopupSync } from "./use-popup-sync"
 
-function DisplayModeControl() {
+/**
+ * Display mode and translation scope, two choices side by side so the popup
+ * stays short. Where a language's labels do not fit, the scope moves to its
+ * own row instead of clipping them.
+ */
+function TranslateOptionsControls() {
   const [translateConfig, setTranslateConfig] = useAtom(configFieldsAtomMap.translate)
 
   return (
-    <SegmentedControl
-      aria-label={i18n.t("popup.displayMode")}
-      value={translateConfig.mode}
-      options={[
-        { value: "bilingual", label: i18n.t("popup.bilingual") },
-        { value: "translationOnly", label: i18n.t("popup.translationOnly") },
-      ]}
-      onChange={mode => void setTranslateConfig({ mode })}
-    />
+    <div className="flex flex-wrap gap-2">
+      <SegmentedControl
+        size="sm"
+        className="min-w-fit flex-1 *:px-1"
+        aria-label={i18n.t("popup.displayMode")}
+        value={translateConfig.mode}
+        options={[
+          { value: "bilingual", label: i18n.t("popup.bilingual") },
+          { value: "translationOnly", label: i18n.t("popup.translationOnly") },
+        ]}
+        onChange={mode => void setTranslateConfig({ mode })}
+      />
+      <SegmentedControl
+        size="sm"
+        className="min-w-fit flex-1 *:px-1"
+        aria-label={i18n.t("popup.scope")}
+        value={translateConfig.page.scope}
+        options={[
+          { value: "main", label: i18n.t("popup.scopeMain") },
+          { value: "full", label: i18n.t("popup.scopeFull") },
+        ]}
+        onChange={scope => void setTranslateConfig({ page: { ...translateConfig.page, scope } })}
+      />
+    </div>
   )
 }
 
@@ -45,7 +65,7 @@ export default function App() {
           ? <SetupPromptCard afterReset={configReset} />
           : (
               <>
-                <DisplayModeControl />
+                <TranslateOptionsControls />
                 <TranslateButton />
               </>
             )}

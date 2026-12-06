@@ -1,5 +1,5 @@
-name: Jiandao
-extName: Jiandao
+name: Ciallo Yomi
+extName: Ciallo Yomi
 extDescription: Okuduğunuz web sayfasını çevirir, başka hiçbir şey yapmaz.
 languageCombobox:
   searchLanguages: Dil ara…
@@ -13,6 +13,9 @@ popup:
   displayMode: Görünüm
   bilingual: İki dilli
   translationOnly: Yalnızca çeviri
+  scope: Kapsam
+  scopeMain: Yalnızca metin
+  scopeFull: Tüm sayfa
   translate: Bu sayfayı çevir
   showOriginal: Orijinali göster
   translating: Çevriliyor
@@ -30,7 +33,7 @@ popup:
     description: Ajanınızın oluşturduğu yapılandırmayı ayarlar sayfasına yapıştırın, çeviriye başlayın.
     openSettings: Ayarlarda yapılandır
     resetTitle: Çeviri hizmetini yeniden yapılandırın
-    resetDescription: Jiandao yapılandırma biçimini değiştirdi; eski yapılandırma aktarılamadığı için silindi. Ajanınızın oluşturduğu yapılandırmayı ayarlar sayfasına yapıştırın, çeviriye devam edin.
+    resetDescription: Ciallo Yomi yapılandırma biçimini değiştirdi; eski yapılandırma aktarılamadığı için silindi. Ajanınızın oluşturduğu yapılandırmayı ayarlar sayfasına yapıştırın, çeviriye devam edin.
 errorRecovery:
   title: Bir sorun oluştu
   description: Kurtarma modu etkin. Sayfayı yenileyin veya ayarları sıfırlayıp tekrar deneyin.
@@ -54,7 +57,7 @@ options:
       description: Talimatları ajanınıza verin. Ajan, hizmet yapılandırmasını anahtarınızla doğrulayıp panoya koyar; aşağıya yapıştırın.
     reset:
       title: Çeviri hizmetini yeniden yapılandırın
-      description: Jiandao yapılandırma biçimini değiştirdi; eski yapılandırma aktarılamadığı için silindi. Talimatları ajanınıza verin. Ajan, hizmet yapılandırmasını anahtarınızla doğrulayıp panoya koyar; aşağıya yapıştırın.
+      description: Ciallo Yomi yapılandırma biçimini değiştirdi; eski yapılandırma aktarılamadığı için silindi. Talimatları ajanınıza verin. Ajan, hizmet yapılandırmasını anahtarınızla doğrulayıp panoya koyar; aşağıya yapıştırın.
     copyInstructions: Ajan için talimatları kopyala
     copied: Kopyalandı
     edit: Düzenle
@@ -90,6 +93,11 @@ options:
       title: Görünüm
       bilingual: İki dilli
       translationOnly: Yalnızca çeviri
+    scope:
+      title: Çeviri kapsamı
+      description: Yalnızca metin seçiliyken gezinme, kenar çubukları, üst ve alt bilgiler ile formlar atlanır; X gibi sitelerde yalnızca gönderiler ve makale metni çevrilir.
+      main: Yalnızca metin
+      full: Tüm sayfa
     wordPrefixEmphasis:
       title: İngilizce kelime başlarını kalın yap
       description: Her İngilizce kelimenin ilk yarısını kalın yapar.
@@ -142,18 +150,20 @@ options:
   shortcut:
     title: Kısayol
     togglePage: Bu sayfayı çevir / Orijinali göster
+    hoverParagraph: İşaretçinin üzerindeki paragrafı çevir / Geri al
+    hoverParagraphDescription: İşaretçi bir paragrafın üzerindeyken basın, yalnızca o paragraf çevrilir; tekrar basınca geri alınır. Sayfa çevirisinin açık olması gerekmez.
 translation:
   sameLanguage: Kaynak ve hedef diller farklı olmalıdır
-  noApiKey: Önce bir API anahtarı ekleyin. Ayarlamak için araç çubuğundaki Jiandao simgesine tıklayın.
+  noApiKey: Önce bir API anahtarı ekleyin. Ayarlamak için araç çubuğundaki Ciallo Yomi simgesine tıklayın.
   failed: Çeviri başarısız oldu
   retry: Yeniden dene
   unknownError: Bir sorun oluştu
 agentInstructions:
   noConfiguration: (henüz yok)
   text: |
-    Web sayfalarını Jiandao (简道翻译) tarayıcı eklentisiyle çeviriyorum. Lütfen çeviri hizmetini benim için ayarla.
+    Web sayfalarını Ciallo Yomi tarayıcı eklentisiyle çeviriyorum. Lütfen çeviri hizmetini benim için ayarla.
     Önce kılavuzu oku: $1
-    Kılavuzu izle: hangi hizmeti kullanmak istediğimi ve API anahtarımın nerede olduğunu bana sor. Kılavuzdaki istek şablonuyla anahtarımı kullanarak bir istek başarılı olana kadar doğrula. Hizmet yapılandırması JSON'unu panoma yaz. Son olarak bana bunu Jiandao ayarlar sayfasındaki "Çeviri hizmeti" bölümüne yapıştırıp uygulamamı söyle.
+    Kılavuzu izle: hangi hizmeti kullanmak istediğimi ve API anahtarımın nerede olduğunu bana sor. Kılavuzdaki istek şablonuyla anahtarımı kullanarak bir istek başarılı olana kadar doğrula. Hizmet yapılandırması JSON'unu panoma yaz. Son olarak bana bunu Ciallo Yomi ayarlar sayfasındaki "Çeviri hizmeti" bölümüne yapıştırıp uygulamamı söyle.
     Mevcut yapılandırmam, anahtar gizlenmiş:
     $2
 shortcutKeySelector:

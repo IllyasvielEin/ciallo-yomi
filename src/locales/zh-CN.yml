@@ -1,5 +1,5 @@
-name: 简道翻译
-extName: 简道翻译
+name: Ciallo Yomi
+extName: Ciallo Yomi
 extDescription: 翻译你正在读的网页，别的什么都不做。
 languageCombobox:
   searchLanguages: 搜索语言…
@@ -13,6 +13,9 @@ popup:
   displayMode: 显示方式
   bilingual: 双语对照
   translationOnly: 仅译文
+  scope: 翻译范围
+  scopeMain: 仅正文
+  scopeFull: 整页
   translate: 翻译此页
   showOriginal: 显示原文
   translating: 翻译中
@@ -30,7 +33,7 @@ popup:
     description: 在设置页贴入 agent 生成的配置，就能翻译。
     openSettings: 去设置里配置
     resetTitle: 需要重新配置翻译服务
-    resetDescription: 简道更新了配置格式，旧配置无法沿用，已清除。在设置页贴入 agent 生成的配置，就能继续翻译。
+    resetDescription: Ciallo Yomi 更新了配置格式，旧配置无法沿用，已清除。在设置页贴入 agent 生成的配置，就能继续翻译。
 errorRecovery:
   title: 应用发生异常
   description: 已进入恢复模式。刷新页面或重置设置后再试。
@@ -54,7 +57,7 @@ options:
       description: 把说明交给你的 agent。它用你的密钥验证好翻译服务的配置，放进剪贴板，你贴到下面。
     reset:
       title: 需要重新配置翻译服务
-      description: 简道更新了配置格式，旧配置无法沿用，已清除。把说明交给你的 agent，它用你的密钥验证好翻译服务的配置，放进剪贴板，你贴到下面。
+      description: Ciallo Yomi 更新了配置格式，旧配置无法沿用，已清除。把说明交给你的 agent，它用你的密钥验证好翻译服务的配置，放进剪贴板，你贴到下面。
     copyInstructions: 复制给 agent 的说明
     copied: 已复制
     edit: 修改
@@ -90,6 +93,11 @@ options:
       title: 显示方式
       bilingual: 双语对照
       translationOnly: 仅译文
+    scope:
+      title: 翻译范围
+      description: 仅正文时跳过导航、侧栏、页眉页脚和表单；X 等站点只翻帖子和文章正文。
+      main: 仅正文
+      full: 整页
     wordPrefixEmphasis:
       title: 英文词首加粗
       description: 加粗每个英文单词的前半部分。
@@ -142,18 +150,20 @@ options:
   shortcut:
     title: 快捷键
     togglePage: 翻译此页 / 显示原文
+    hoverParagraph: 翻译鼠标所指段落 / 还原
+    hoverParagraphDescription: 鼠标停在一段文字上按下，只翻这一段；再按一次还原。不用开启整页翻译。
 translation:
   sameLanguage: 源语言和目标语言必须不同
-  noApiKey: 还没有填写 API Key。点击工具栏里的简道翻译图标即可设置。
+  noApiKey: 还没有填写 API Key。点击工具栏里的 Ciallo Yomi 图标即可设置。
   failed: 翻译失败
   retry: 重试
   unknownError: 出了点问题
 agentInstructions:
   noConfiguration: （尚未配置）
   text: |
-    我在用浏览器扩展简道翻译（Jiandao）来翻译网页，请帮我配置它的翻译服务。
+    我在用浏览器扩展 Ciallo Yomi 来翻译网页，请帮我配置它的翻译服务。
     先阅读说明：$1
-    按说明操作：问清我要用哪家服务、API Key 在哪里；用我的 Key 按说明里的请求模板验证，直到请求成功；把翻译服务的配置 JSON 写入我的剪贴板；最后告诉我在简道翻译设置页的“翻译服务”里粘贴并应用。
+    按说明操作：问清我要用哪家服务、API Key 在哪里；用我的 Key 按说明里的请求模板验证，直到请求成功；把翻译服务的配置 JSON 写入我的剪贴板；最后告诉我在 Ciallo Yomi 设置页的“翻译服务”里粘贴并应用。
     我当前的配置（密钥已脱敏）：
     $2
 shortcutKeySelector:

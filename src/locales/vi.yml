@@ -1,5 +1,5 @@
-name: Jiandao
-extName: Jiandao
+name: Ciallo Yomi
+extName: Ciallo Yomi
 extDescription: Dịch trang web bạn đang đọc, và không làm gì khác.
 languageCombobox:
   searchLanguages: Tìm ngôn ngữ…
@@ -13,6 +13,9 @@ popup:
   displayMode: Hiển thị
   bilingual: Song ngữ
   translationOnly: Chỉ bản dịch
+  scope: Phạm vi
+  scopeMain: Chỉ nội dung chính
+  scopeFull: Cả trang
   translate: Dịch trang này
   showOriginal: Hiển thị bản gốc
   translating: Đang dịch
@@ -30,7 +33,7 @@ popup:
     description: Dán cấu hình do agent của bạn tạo vào trang cài đặt là có thể dịch.
     openSettings: Thiết lập trong cài đặt
     resetTitle: Hãy thiết lập lại dịch vụ dịch
-    resetDescription: Jiandao đã đổi định dạng cấu hình, cấu hình cũ không dùng tiếp được nên đã bị xóa. Dán cấu hình do agent của bạn tạo vào trang cài đặt để dịch tiếp.
+    resetDescription: Ciallo Yomi đã đổi định dạng cấu hình, cấu hình cũ không dùng tiếp được nên đã bị xóa. Dán cấu hình do agent của bạn tạo vào trang cài đặt để dịch tiếp.
 errorRecovery:
   title: Đã xảy ra sự cố
   description: Chế độ khôi phục đang bật. Hãy tải lại trang hoặc đặt lại cài đặt rồi thử lại.
@@ -54,7 +57,7 @@ options:
       description: Đưa hướng dẫn cho agent của bạn. Agent sẽ dùng khóa của bạn để kiểm tra cấu hình dịch vụ rồi đặt vào bộ nhớ tạm; hãy dán vào bên dưới.
     reset:
       title: Hãy thiết lập lại dịch vụ dịch
-      description: Jiandao đã đổi định dạng cấu hình, cấu hình cũ không dùng tiếp được nên đã bị xóa. Đưa hướng dẫn cho agent của bạn. Agent sẽ dùng khóa của bạn để kiểm tra cấu hình dịch vụ rồi đặt vào bộ nhớ tạm; hãy dán vào bên dưới.
+      description: Ciallo Yomi đã đổi định dạng cấu hình, cấu hình cũ không dùng tiếp được nên đã bị xóa. Đưa hướng dẫn cho agent của bạn. Agent sẽ dùng khóa của bạn để kiểm tra cấu hình dịch vụ rồi đặt vào bộ nhớ tạm; hãy dán vào bên dưới.
     copyInstructions: Sao chép hướng dẫn cho agent
     copied: Đã sao chép
     edit: Sửa
@@ -90,6 +93,11 @@ options:
       title: Hiển thị
       bilingual: Song ngữ
       translationOnly: Chỉ bản dịch
+    scope:
+      title: Phạm vi dịch
+      description: Khi chỉ dịch nội dung chính, thanh điều hướng, thanh bên, đầu trang, chân trang và biểu mẫu sẽ bị bỏ qua; ở các trang như X chỉ dịch bài đăng và nội dung bài viết.
+      main: Chỉ nội dung chính
+      full: Cả trang
     wordPrefixEmphasis:
       title: In đậm đầu từ tiếng Anh
       description: In đậm nửa đầu của mỗi từ tiếng Anh.
@@ -142,18 +150,20 @@ options:
   shortcut:
     title: Phím tắt
     togglePage: Dịch trang này / Hiển thị bản gốc
+    hoverParagraph: Dịch đoạn dưới con trỏ / Hoàn nguyên
+    hoverParagraphDescription: Nhấn khi con trỏ đang ở trên một đoạn để chỉ dịch đoạn đó; nhấn lần nữa để hoàn nguyên. Không cần bật dịch cả trang.
 translation:
   sameLanguage: Ngôn ngữ nguồn và đích phải khác nhau
-  noApiKey: Hãy thêm API Key trước. Nhấp vào biểu tượng Jiandao trên thanh công cụ để cài đặt.
+  noApiKey: Hãy thêm API Key trước. Nhấp vào biểu tượng Ciallo Yomi trên thanh công cụ để cài đặt.
   failed: Dịch thất bại
   retry: Thử lại
   unknownError: Đã xảy ra sự cố
 agentInstructions:
   noConfiguration: (chưa có)
   text: |
-    Tôi dùng tiện ích trình duyệt Jiandao (简道翻译) để dịch trang web. Hãy thiết lập dịch vụ dịch cho tôi.
+    Tôi dùng tiện ích trình duyệt Ciallo Yomi để dịch trang web. Hãy thiết lập dịch vụ dịch cho tôi.
     Đọc hướng dẫn trước: $1
-    Làm theo hướng dẫn: hỏi tôi muốn dùng dịch vụ nào và khóa API của tôi ở đâu. Dùng khóa của tôi và mẫu yêu cầu trong hướng dẫn để kiểm tra cho đến khi yêu cầu thành công. Ghi JSON cấu hình dịch vụ vào bộ nhớ tạm của tôi. Cuối cùng bảo tôi dán nó vào mục "Dịch vụ dịch" trên trang cài đặt Jiandao và áp dụng.
+    Làm theo hướng dẫn: hỏi tôi muốn dùng dịch vụ nào và khóa API của tôi ở đâu. Dùng khóa của tôi và mẫu yêu cầu trong hướng dẫn để kiểm tra cho đến khi yêu cầu thành công. Ghi JSON cấu hình dịch vụ vào bộ nhớ tạm của tôi. Cuối cùng bảo tôi dán nó vào mục "Dịch vụ dịch" trên trang cài đặt Ciallo Yomi và áp dụng.
     Cấu hình hiện tại của tôi, khóa đã được che:
     $2
 shortcutKeySelector:

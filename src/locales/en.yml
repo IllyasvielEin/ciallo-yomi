@@ -1,5 +1,5 @@
-name: Jiandao
-extName: Jiandao Translate
+name: Ciallo Yomi
+extName: Ciallo Yomi
 extDescription: Translates the web page you are reading, and does nothing else.
 languageCombobox:
   searchLanguages: Search languages…
@@ -13,6 +13,9 @@ popup:
   displayMode: Display
   bilingual: Bilingual
   translationOnly: Translation only
+  scope: Scope
+  scopeMain: Main text
+  scopeFull: Full page
   translate: Translate this page
   showOriginal: Show original
   translating: Translating
@@ -30,7 +33,7 @@ popup:
     description: Paste the configuration your agent generates on the settings page, and you can translate.
     openSettings: Set up in settings
     resetTitle: Set up your translation service again
-    resetDescription: Jiandao changed its configuration format and cleared the old one, which could not be carried over. Paste the configuration your agent generates on the settings page to translate again.
+    resetDescription: Ciallo Yomi changed its configuration format and cleared the old one, which could not be carried over. Paste the configuration your agent generates on the settings page to translate again.
 errorRecovery:
   title: Something went wrong
   description: Recovery mode is active. Refresh the page or reset settings and try again.
@@ -54,7 +57,7 @@ options:
       description: Hand the instructions to your agent. It verifies the service configuration with your key and puts it on the clipboard; paste it below.
     reset:
       title: Set up your translation service again
-      description: Jiandao changed its configuration format and cleared the old one, which could not be carried over. Hand the instructions to your agent. It verifies the service configuration with your key and puts it on the clipboard; paste it below.
+      description: Ciallo Yomi changed its configuration format and cleared the old one, which could not be carried over. Hand the instructions to your agent. It verifies the service configuration with your key and puts it on the clipboard; paste it below.
     copyInstructions: Copy instructions for your agent
     copied: Copied
     edit: Edit
@@ -90,6 +93,11 @@ options:
       title: Display
       bilingual: Bilingual
       translationOnly: Translation only
+    scope:
+      title: Scope
+      description: Main text skips navigation, sidebars, headers, footers and forms; on sites like X only posts and article text are translated.
+      main: Main text
+      full: Full page
     wordPrefixEmphasis:
       title: Bold English word starts
       description: Makes the first half of each English word bold.
@@ -142,18 +150,20 @@ options:
   shortcut:
     title: Shortcut
     togglePage: Translate this page / Show original
+    hoverParagraph: Translate hovered paragraph / Restore
+    hoverParagraphDescription: Press while the pointer is over a paragraph to translate just that one; press again to restore. Page translation does not need to be on.
 translation:
   sameLanguage: Source and target languages must be different
-  noApiKey: Add an API key first. Click the Jiandao icon in the toolbar to set it up.
+  noApiKey: Add an API key first. Click the Ciallo Yomi icon in the toolbar to set it up.
   failed: Translation failed
   retry: Retry
   unknownError: Something went wrong
 agentInstructions:
   noConfiguration: (none yet)
   text: |
-    I use the browser extension Jiandao (简道翻译) to translate web pages. Please set up its translation service for me.
+    I use the browser extension Ciallo Yomi to translate web pages. Please set up its translation service for me.
     Read the guide first: $1
-    Follow it: ask me which service I want and where my API key is. Verify with my key using the request template in the guide until a request succeeds. Write the service configuration JSON to my clipboard. Then tell me to paste it under "Translation service" on the Jiandao settings page and apply it.
+    Follow it: ask me which service I want and where my API key is. Verify with my key using the request template in the guide until a request succeeds. Write the service configuration JSON to my clipboard. Then tell me to paste it under "Translation service" on the Ciallo Yomi settings page and apply it.
     My current configuration, with the key masked:
     $2
 shortcutKeySelector:

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Config } from "@/types/config/config"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { createStore, Provider } from "jotai"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { storage } from "#imports"
@@ -28,13 +28,16 @@ function renderPopup({ config = DEFAULT_CONFIG, enabled = false, translatable = 
   store.set(pageTranslationEnabledAtom, enabled)
   store.set(translationProgressAtom, enabled ? { total: 20, done: 5, failed: 0 } : null)
 
-  return render(
-    <Provider store={store}>
-      <ThemeProvider>
-        <App />
-      </ThemeProvider>
-    </Provider>,
-  )
+  return {
+    ...render(
+      <Provider store={store}>
+        <ThemeProvider>
+          <App />
+        </ThemeProvider>
+      </Provider>,
+    ),
+    store,
+  }
 }
 
 const configWithKey: Config = {
@@ -66,6 +69,19 @@ describe("popup app", () => {
     expect(screen.getByRole("button", { name: /popup\.translate/ })).toBeEnabled()
     expect(screen.getByRole("group", { name: "popup.displayMode" })).toBeInTheDocument()
     expect(screen.queryByText("popup.setup.title")).toBeNull()
+  })
+
+  it("shows the translation scope next to the display mode, on main text by default, and writes the choice", async () => {
+    const { store } = renderPopup({ config: configWithKey })
+
+    const scope = screen.getByRole("group", { name: "popup.scope" })
+    expect(within(scope).getByRole("button", { name: "popup.scopeMain" })).toHaveAttribute("aria-pressed", "true")
+    expect(within(scope).getByRole("button", { name: "popup.scopeFull" })).toHaveAttribute("aria-pressed", "false")
+    expect(scope.parentElement).toBe(screen.getByRole("group", { name: "popup.displayMode" }).parentElement)
+
+    fireEvent.click(within(scope).getByRole("button", { name: "popup.scopeFull" }))
+    await waitFor(() => expect(store.get(configAtom).translate.page.scope).toBe("full"))
+    expect(within(scope).getByRole("button", { name: "popup.scopeFull" })).toHaveAttribute("aria-pressed", "true")
   })
 
   it("offers to show the original and reports progress while translating", () => {

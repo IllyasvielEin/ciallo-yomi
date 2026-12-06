@@ -1,5 +1,5 @@
-name: Jiandao
-extName: Jiandao
+name: Ciallo Yomi
+extName: Ciallo Yomi
 extDescription: 読んでいるウェブページを翻訳します。それ以外のことはしません。
 languageCombobox:
   searchLanguages: 言語を検索…
@@ -13,6 +13,9 @@ popup:
   displayMode: 表示
   bilingual: バイリンガル
   translationOnly: 翻訳のみ
+  scope: 範囲
+  scopeMain: 本文のみ
+  scopeFull: ページ全体
   translate: このページを翻訳
   showOriginal: 原文を表示
   translating: 翻訳中
@@ -30,7 +33,7 @@ popup:
     description: エージェントが生成した設定を設定ページに貼り付けると、翻訳できます。
     openSettings: 設定を開く
     resetTitle: 翻訳サービスを設定し直してください
-    resetDescription: Jiandao の設定形式が変わり、以前の設定は引き継げないため消去しました。エージェントが生成した設定を設定ページに貼り付けると、また翻訳できます。
+    resetDescription: Ciallo Yomi の設定形式が変わり、以前の設定は引き継げないため消去しました。エージェントが生成した設定を設定ページに貼り付けると、また翻訳できます。
 errorRecovery:
   title: 問題が発生しました
   description: 復旧モードになっています。ページを再読み込みするか、設定をリセットしてからもう一度お試しください。
@@ -54,7 +57,7 @@ options:
       description: 説明をエージェントに渡してください。エージェントがあなたのキーで翻訳サービスの設定を確認し、クリップボードに入れます。下に貼り付けてください。
     reset:
       title: 翻訳サービスを設定し直してください
-      description: Jiandao の設定形式が変わり、以前の設定は引き継げないため消去しました。説明をエージェントに渡してください。エージェントがあなたのキーで翻訳サービスの設定を確認し、クリップボードに入れます。下に貼り付けてください。
+      description: Ciallo Yomi の設定形式が変わり、以前の設定は引き継げないため消去しました。説明をエージェントに渡してください。エージェントがあなたのキーで翻訳サービスの設定を確認し、クリップボードに入れます。下に貼り付けてください。
     copyInstructions: エージェント向けの説明をコピー
     copied: コピーしました
     edit: 編集
@@ -90,6 +93,11 @@ options:
       title: 表示
       bilingual: バイリンガル
       translationOnly: 翻訳のみ
+    scope:
+      title: 翻訳範囲
+      description: 本文のみの場合、ナビゲーション、サイドバー、ヘッダー、フッター、フォームは翻訳しません。X などのサイトでは投稿と記事の本文だけを翻訳します。
+      main: 本文のみ
+      full: ページ全体
     wordPrefixEmphasis:
       title: 英単語の前半を太字に
       description: 英単語ごとに前半を太字にします。
@@ -142,18 +150,20 @@ options:
   shortcut:
     title: ショートカット
     togglePage: このページを翻訳 / 原文を表示
+    hoverParagraph: ポインター下の段落を翻訳 / 元に戻す
+    hoverParagraphDescription: 段落の上にポインターを置いて押すと、その段落だけを翻訳します。もう一度押すと元に戻ります。ページ全体の翻訳をオンにする必要はありません。
 translation:
   sameLanguage: ソース言語とターゲット言語は異なる必要があります
-  noApiKey: まず API キーを追加してください。ツールバーの Jiandao アイコンをクリックすると設定できます。
+  noApiKey: まず API キーを追加してください。ツールバーの Ciallo Yomi アイコンをクリックすると設定できます。
   failed: 翻訳に失敗しました
   retry: 再試行
   unknownError: 問題が発生しました
 agentInstructions:
   noConfiguration: （まだありません）
   text: |
-    ブラウザー拡張機能 Jiandao（简道翻译）でウェブページを翻訳しています。翻訳サービスを設定してください。
+    ブラウザー拡張機能 Ciallo Yomi でウェブページを翻訳しています。翻訳サービスを設定してください。
     まずガイドを読んでください：$1
-    ガイドに従ってください：使いたいサービスと API キーの場所を私に聞いてください。ガイドのリクエストテンプレートを使い、私のキーでリクエストが成功するまで確認してください。翻訳サービスの設定 JSON を私のクリップボードに書き込んでください。最後に、Jiandao の設定ページの「翻訳サービス」に貼り付けて適用するよう伝えてください。
+    ガイドに従ってください：使いたいサービスと API キーの場所を私に聞いてください。ガイドのリクエストテンプレートを使い、私のキーでリクエストが成功するまで確認してください。翻訳サービスの設定 JSON を私のクリップボードに書き込んでください。最後に、Ciallo Yomi の設定ページの「翻訳サービス」に貼り付けて適用するよう伝えてください。
     現在の設定（キーはマスク済み）：
     $2
 shortcutKeySelector:
