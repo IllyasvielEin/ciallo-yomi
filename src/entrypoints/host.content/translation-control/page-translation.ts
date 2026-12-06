@@ -3,12 +3,15 @@ import type { TranslationScope } from "@/types/config/translate"
 import { i18n } from "#imports"
 import { toast } from "@/components/toast"
 import { getLocalConfig } from "@/utils/config/storage"
-import { CONTENT_WRAPPER_CLASS, PARAGRAPH_ATTRIBUTE, WALKED_ATTRIBUTE } from "@/utils/constants/dom-labels"
-import { PRELOAD_MARGIN_PX, PRELOAD_THRESHOLD, SCROLL_DWELL_MS } from "@/utils/constants/translate"
+import { BLOCK_ATTRIBUTE, CONTENT_WRAPPER_CLASS, PARAGRAPH_ATTRIBUTE, WALKED_ATTRIBUTE } from "@/utils/constants/dom-labels"
+import { DONT_WALK_AND_TRANSLATE_TAGS } from "@/utils/constants/dom-rules"
+import { PARAGRAPH_UPDATE_DELAY_MS, PARAGRAPH_UPDATE_MAX_DELAY_MS, PRELOAD_MARGIN_PX, PRELOAD_THRESHOLD, SCROLL_DWELL_MS } from "@/utils/constants/translate"
 import { getRandomUUID } from "@/utils/crypto-polyfill"
-import { hasNoWalkAncestor, isDontWalkIntoAndDontTranslateAsChildElement, isDontWalkIntoButTranslateAsChildElement, isHTMLElement } from "@/utils/host/dom/filter"
+import { batchDOMOperation } from "@/utils/host/dom/batch-dom"
+import { hasNoWalkAncestor, isDontWalkIntoAndDontTranslateAsChildElement, isDontWalkIntoButTranslateAsChildElement, isHTMLElement, isTextNode, isTranslatedWrapperNode } from "@/utils/host/dom/filter"
 import { deepQueryTopLevelSelector } from "@/utils/host/dom/find"
 import { walkAndLabelElement } from "@/utils/host/dom/traversal"
+import { originalNodesMap } from "@/utils/host/translate/core/translation-state"
 import { removeTranslatedWrapperWithRestore } from "@/utils/host/translate/dom/translation-cleanup"
 import { removeAllTranslatedWrapperNodes, translateWalkedElement } from "@/utils/host/translate/node-manipulation"
 import { validateTranslationConfigAndToast } from "@/utils/host/translate/translate-text"
@@ -22,6 +25,27 @@ import { findHoverParagraph } from "./bind-hover-translation-shortcut"
 type SimpleIntersectionOptions = Omit<IntersectionObserverInit, "threshold"> & {
   threshold?: number
 }
+
+/** Attributes that can show or hide content: the walk skips hidden elements and closed panels. */
+const WALKABILITY_ATTRIBUTES = ["style", "class", "hidden", "aria-hidden", "aria-expanded", "open"]
+
+const MUTATION_OBSERVER_OPTIONS: MutationObserverInit = {
+  childList: true,
+  subtree: true,
+  characterData: true,
+  attributes: true,
+  attributeFilter: WALKABILITY_ATTRIBUTES,
+}
+
+/** A change inside Ciallo Yomi's own translation, which never needs a new translation. */
+const OWN_CONTENT = Symbol("own content")
+
+/**
+ * The paragraph a node is part of. A translated paragraph is translated
+ * again when its text changes; a paragraph that is only walked reads its
+ * text when it is translated.
+ */
+type ParagraphOfNode = { paragraph: HTMLElement, translated: boolean } | typeof OWN_CONTENT | null
 
 interface IPageTranslationManager {
   /**
@@ -56,10 +80,16 @@ interface IPageTranslationManager {
   toggleParagraphTranslation: (target: Element) => Promise<void>
 
   /**
-   * Cancels the pending paragraph translations without changing the page,
-   * for a content script that is being replaced.
+   * Cancels the pending paragraph translations without changing the page.
    */
   cancelParagraphTranslations: () => void
+
+  /**
+   * Stops following the page without changing it, for a content script that
+   * is being replaced: pending translations no longer change the page, and
+   * changes the site makes to the page start no translation.
+   */
+  detach: () => void
 }
 
 export class PageTranslationManager implements IPageTranslationManager {
@@ -81,7 +111,25 @@ export class PageTranslationManager implements IPageTranslationManager {
   /** Aborts when the walk ends, so that its pending translations no longer change the page. */
   private walkController: AbortController | null = null
   private intersectionOptions: IntersectionObserverInit
-  private walkBlockedElementsCache = new WeakSet<HTMLElement>()
+  /**
+   * The elements the walk skips as hidden or excluded, at the top of each
+   * skipped subtree. A set, not a weak set, so that showing an ancestor can
+   * find the ones it contains; elements removed from the page are pruned.
+   */
+  private walkBlockedElements = new Set<HTMLElement>()
+  /** The source text of each paragraph this walk translated, to tell when the site changes it. */
+  private paragraphSources = new WeakMap<HTMLElement, string>()
+  /** Aborts the pending translation of a paragraph whose text changed. */
+  private paragraphControllers = new Map<HTMLElement, AbortController>()
+  /** The scheduled checks of translated paragraphs the site changed. */
+  private paragraphUpdateTimers = new Map<HTMLElement, ReturnType<typeof setTimeout>>()
+  private paragraphUpdateCounts = new WeakMap<HTMLElement, number>()
+  /**
+   * The translation-only wrapper that replaced each original node. The site
+   * can still change an original while it is out of the page, such as React
+   * updating its text, and that change belongs to the wrapper's paragraph.
+   */
+  private detachedOriginalWrappers = new WeakMap<Node, HTMLElement>()
   private titleObserver: MutationObserver | null = null
   private lastSourceTitle: string | null = null
   private lastAppliedTranslatedTitle: string | null = null
@@ -254,6 +302,15 @@ export class PageTranslationManager implements IPageTranslationManager {
     this.pendingHoverTranslations.clear()
   }
 
+  detach(): void {
+    this.cancelParagraphTranslations()
+    ++this.startGeneration
+    this.stopFollowingPage()
+    this.titleObserver?.disconnect()
+    this.titleObserver = null
+    this.titleRequestVersion++
+  }
+
   private stopInternal({ notify }: { notify: boolean }): void {
     this.cancelParagraphTranslations()
     this.hoverRestoredParagraphs = new WeakSet()
@@ -271,13 +328,26 @@ export class PageTranslationManager implements IPageTranslationManager {
       }).catch(error => logger.error("Failed to notify page translation stopped", error))
     }
 
+    this.stopFollowingPage()
+    this.stopDocumentTitleTracking()
+    resetTranslationProgress()
+
+    void removeAllTranslatedWrapperNodes()
+  }
+
+  /** Ends the walk: its pending translations no longer change the page, and page changes start none. */
+  private stopFollowingPage(): void {
     this.isPageTranslating = false
     this.walkId = null
     this.walkController?.abort()
     this.walkController = null
-    this.walkBlockedElementsCache = new WeakSet()
-    this.stopDocumentTitleTracking()
-    resetTranslationProgress()
+    this.walkBlockedElements = new Set()
+    this.paragraphSources = new WeakMap()
+    this.paragraphControllers.clear()
+    this.paragraphUpdateTimers.forEach(timer => clearTimeout(timer))
+    this.paragraphUpdateTimers.clear()
+    this.paragraphUpdateCounts = new WeakMap()
+    this.detachedOriginalWrappers = new WeakMap()
 
     if (this.intersectionObserver) {
       this.intersectionObserver.disconnect()
@@ -287,26 +357,37 @@ export class PageTranslationManager implements IPageTranslationManager {
     this.dwellTimers.clear()
     this.mutationObservers.forEach(observer => observer.disconnect())
     this.mutationObservers = []
-
-    void removeAllTranslatedWrapperNodes()
   }
 
   private async translateVisibleParagraph(paragraph: HTMLElement, walkId: string, signal: AbortSignal, observer: IntersectionObserver): Promise<void> {
     if (!paragraph.isConnected || paragraph.closest(`.${CONTENT_WRAPPER_CLASS}`) || this.pendingHoverTranslations.has(paragraph))
       return
 
-    const config = await getLocalConfig()
-    if (signal.aborted || this.pendingHoverTranslations.has(paragraph))
-      return
-    if (!config) {
-      logger.error("Global config is not initialized")
-      return
+    // Remember the text being translated, so that a later change of it by the
+    // site, such as a "Show more" click, gets a new translation.
+    this.paragraphSources.set(paragraph, this.sourceText(paragraph))
+    this.paragraphControllers.get(paragraph)?.abort()
+    const controller = new AbortController()
+    this.paragraphControllers.set(paragraph, controller)
+    const paragraphSignal = AbortSignal.any([signal, controller.signal])
+    try {
+      const config = await getLocalConfig()
+      if (paragraphSignal.aborted || this.pendingHoverTranslations.has(paragraph))
+        return
+      if (!config) {
+        logger.error("Global config is not initialized")
+        return
+      }
+      // A paragraph nested in this one waits until it is near the viewport itself.
+      await translateWalkedElement(paragraph, walkId, config, false, paragraphSignal, undefined, (nested) => {
+        if (!paragraphSignal.aborted)
+          observer.observe(nested)
+      })
     }
-    // A paragraph nested in this one waits until it is near the viewport itself.
-    await translateWalkedElement(paragraph, walkId, config, false, signal, undefined, (nested) => {
-      if (!signal.aborted)
-        observer.observe(nested)
-    })
+    finally {
+      if (this.paragraphControllers.get(paragraph) === controller)
+        this.paragraphControllers.delete(paragraph)
+    }
   }
 
   private shouldManageDocumentTitle(): boolean {
@@ -516,15 +597,15 @@ export class PageTranslationManager implements IPageTranslationManager {
    * when element transitions from blocked to walkable.
    */
   private didChangeToWalkable(element: HTMLElement, scope: TranslationScope): boolean {
-    const wasWalkBlocked = this.walkBlockedElementsCache.has(element)
+    const wasWalkBlocked = this.walkBlockedElements.has(element)
     const isWalkBlockedNow = this.isWalkBlockedElement(element, scope)
 
     // Update cache with current state
     if (isWalkBlockedNow) {
-      this.walkBlockedElementsCache.add(element)
+      this.walkBlockedElements.add(element)
     }
     else {
-      this.walkBlockedElementsCache.delete(element)
+      this.walkBlockedElements.delete(element)
     }
 
     return wasWalkBlocked === true && isWalkBlockedNow === false
@@ -535,55 +616,324 @@ export class PageTranslationManager implements IPageTranslationManager {
    */
   private addWalkBlockedElements(element: HTMLElement, scope: TranslationScope): void {
     const walkBlockedElements = deepQueryTopLevelSelector(element, el => this.isWalkBlockedElement(el, scope))
-    walkBlockedElements.forEach(el => this.walkBlockedElementsCache.add(el))
+    walkBlockedElements.forEach(el => this.walkBlockedElements.add(el))
+  }
+
+  /**
+   * The blocked elements inside `ancestors` that are walkable now: a change of
+   * an ancestor's class or `open`, for example, shows the panels it contains.
+   * Only the elements known to be blocked are checked, not whole subtrees.
+   */
+  private takeRevealedDescendants(ancestors: HTMLElement[], scope: TranslationScope): HTMLElement[] {
+    const revealed: HTMLElement[] = []
+    for (const element of this.walkBlockedElements) {
+      if (!element.isConnected && !this.isInDetachedOriginal(element)) {
+        this.walkBlockedElements.delete(element)
+        continue
+      }
+      if (ancestors.some(ancestor => ancestor !== element && ancestor.contains(element)) && !this.isWalkBlockedElement(element, scope)) {
+        this.walkBlockedElements.delete(element)
+        revealed.push(element)
+      }
+    }
+    return revealed
   }
 
   /**
    * Start observing mutations for a container and all its shadow roots
    */
   private observeMutations(container: HTMLElement): void {
-    const mutationObserver = new MutationObserver((records) => {
-      void this.handleMutationRecords(records)
+    const mutationObserver = new MutationObserver((records, observer) => {
+      this.handleMutationRecords(records, observer)
     })
 
-    mutationObserver.observe(container, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["style", "class", "hidden", "aria-hidden"],
-    })
+    mutationObserver.observe(container, MUTATION_OBSERVER_OPTIONS)
 
     this.mutationObservers.push(mutationObserver)
     this.observeIsolatedDescendantsMutations(container)
   }
 
-  private async handleMutationRecords(records: MutationRecord[]): Promise<void> {
+  /**
+   * Sorts the records without reading the config: text changes only schedule
+   * a check of their translated paragraph, so that a ticking clock or typing
+   * costs no more than a walk up the tree.
+   */
+  private handleMutationRecords(records: MutationRecord[], observer: MutationObserver): void {
     const walkId = this.walkId
+    if (!walkId)
+      return
+
+    const newContent: HTMLElement[] = []
+    const attributeTargets = new Set<HTMLElement>()
+    for (const record of records) {
+      if (record.type === "characterData") {
+        this.noteTextChange(record.target, walkId, newContent)
+      }
+      else if (record.type === "childList") {
+        this.sortChildListRecord(record, observer, walkId, newContent)
+      }
+      else if (record.type === "attributes" && isHTMLElement(record.target) && !record.target.closest(`.${CONTENT_WRAPPER_CLASS}`)) {
+        attributeTargets.add(record.target)
+      }
+    }
+
+    if (newContent.length || attributeTargets.size) {
+      void this.handleStructureChanges(walkId, newContent, attributeTargets)
+        .catch(error => logger.error("Failed to handle page changes", error))
+    }
+  }
+
+  private sortChildListRecord(record: MutationRecord, observer: MutationObserver, walkId: string, newContent: HTMLElement[]): void {
+    for (const node of record.addedNodes) {
+      if (isTranslatedWrapperNode(node)) {
+        this.watchDetachedOriginals(node as HTMLElement, observer)
+      }
+      else if (isHTMLElement(node)) {
+        newContent.push(node)
+      }
+      else if (isTextNode(node) && node.data.trim()) {
+        this.noteTextChange(node, walkId, newContent)
+      }
+    }
+
+    // Removing text from a translated paragraph, such as the "…" a "Show
+    // more" click replaces, changes its source. Removing a block is not a
+    // change of the paragraph around it: that block was translated on its own.
+    const removesParagraphText = [...record.removedNodes].some(node => isTextNode(node)
+      ? !!node.data.trim()
+      : isHTMLElement(node)
+        && !isTranslatedWrapperNode(node)
+        && !this.detachedOriginalWrappers.get(node)?.isConnected
+        && !(node.getAttribute(WALKED_ATTRIBUTE) === walkId && node.hasAttribute(BLOCK_ATTRIBUTE)))
+    if (removesParagraphText) {
+      const found = this.findParagraphOf(record.target)
+      if (found && found !== OWN_CONTENT && found.translated)
+        this.scheduleParagraphUpdate(found.paragraph, record.target)
+    }
+  }
+
+  /**
+   * A text node that changed or was added: its translated paragraph gets a
+   * check, and an element the walk saw without text becomes new content.
+   */
+  private noteTextChange(node: Node, walkId: string, newContent: HTMLElement[]): void {
+    const parent = node.parentElement
+    if (parent?.isContentEditable)
+      return
+    const found = this.findParagraphOf(node)
+    if (found === OWN_CONTENT)
+      return
+    if (found) {
+      if (found.translated)
+        this.scheduleParagraphUpdate(found.paragraph, node)
+      return
+    }
+    // Text in no paragraph: an element the walk saw empty becomes one.
+    if (parent && parent !== parent.ownerDocument.body && parent.getAttribute(WALKED_ATTRIBUTE) === walkId && !parent.hasAttribute(PARAGRAPH_ATTRIBUTE))
+      newContent.push(parent)
+  }
+
+  private async handleStructureChanges(walkId: string, newContent: HTMLElement[], attributeTargets: Set<HTMLElement>): Promise<void> {
     const config = await getLocalConfig()
-    if (!walkId || walkId !== this.walkId)
+    if (walkId !== this.walkId)
       return
     if (!config) {
       logger.error("Global config is not initialized")
       return
     }
+    const scope = config.translate.page.scope
 
-    for (const rec of records) {
-      if (rec.type === "childList") {
-        rec.addedNodes.forEach((node) => {
-          if (isHTMLElement(node) && !this.isInHoverRestoredParagraph(node)) {
-            this.addWalkBlockedElements(node, config.translate.page.scope)
-            void this.observeTopLevelParagraphs(node, config)
-            this.observeIsolatedDescendantsMutations(node)
-          }
-        })
+    for (const node of newContent) {
+      if (this.isInHoverRestoredParagraph(node))
+        continue
+      this.addWalkBlockedElements(node, scope)
+      this.observeIsolatedDescendantsMutations(node)
+      this.handleNewContent(node, config)
+    }
+
+    if (!attributeTargets.size)
+      return
+    const revealed: HTMLElement[] = []
+    const ancestors: HTMLElement[] = []
+    for (const element of attributeTargets) {
+      if (this.didChangeToWalkable(element, scope))
+        revealed.push(element)
+      else if (element.firstElementChild && !this.walkBlockedElements.has(element))
+        ancestors.push(element)
+    }
+    if (ancestors.length && this.walkBlockedElements.size)
+      revealed.push(...this.takeRevealedDescendants(ancestors, scope))
+    for (const element of revealed) {
+      if (this.isInHoverRestoredParagraph(element))
+        continue
+      // A subtree that was hidden was never walked, so neither were the
+      // blocked elements inside it.
+      this.addWalkBlockedElements(element, scope)
+      this.handleNewContent(element, config)
+    }
+  }
+
+  /**
+   * New or newly shown content. Inline content of a translated paragraph
+   * changes that paragraph, which is translated again as a whole; a block, or
+   * content outside any paragraph, is observed and translated on its own.
+   */
+  private handleNewContent(element: HTMLElement, config: Config): void {
+    const walkId = this.walkId
+    if (!walkId)
+      return
+    const isConnected = element.isConnected
+    if (!isConnected && !this.isInDetachedOriginal(element))
+      return
+    const found = element.parentNode ? this.findParagraphOf(element.parentNode) : null
+    if (found === OWN_CONTENT)
+      return
+    if (found) {
+      // An original node out of the page cannot be walked: its style is unknown.
+      if (!isConnected) {
+        if (found.translated)
+          this.scheduleParagraphUpdate(found.paragraph, element)
+        return
       }
-      else if (this.isWalkabilityAttributeMutation(rec)) {
-        const el = rec.target
-        if (isHTMLElement(el) && this.didChangeToWalkable(el, config.translate.page.scope)) {
-          void this.observeTopLevelParagraphs(el, config)
-        }
+      if (hasNoWalkAncestor(element, config.translate.page.scope))
+        return
+      walkAndLabelElement(element, walkId, config)
+      if (!(element.getAttribute(WALKED_ATTRIBUTE) === walkId && element.hasAttribute(BLOCK_ATTRIBUTE))) {
+        if (found.translated)
+          this.scheduleParagraphUpdate(found.paragraph, element)
+        return
       }
     }
+    else if (!isConnected) {
+      return
+    }
+    void this.observeTopLevelParagraphs(element, config)
+  }
+
+  /**
+   * The paragraph that `node` is part of, or OWN_CONTENT inside a
+   * translation. An inline paragraph is part of the paragraph around it; a
+   * block paragraph is translated on its own, so the search stops there, and
+   * at a block that is no paragraph.
+   */
+  private findParagraphOf(node: Node): ParagraphOfNode {
+    const walkId = this.walkId
+    let inlineParagraph: HTMLElement | null = null
+    for (let current: Node | null = node; current;) {
+      if (isHTMLElement(current)) {
+        if (current.classList.contains(CONTENT_WRAPPER_CLASS))
+          return OWN_CONTENT
+        if (this.paragraphSources.has(current))
+          return { paragraph: current, translated: true }
+        if (current.getAttribute(WALKED_ATTRIBUTE) === walkId) {
+          const isParagraph = current.hasAttribute(PARAGRAPH_ATTRIBUTE)
+          if (current.hasAttribute(BLOCK_ATTRIBUTE)) {
+            const paragraph = isParagraph ? current : inlineParagraph
+            return paragraph && { paragraph, translated: false }
+          }
+          if (isParagraph)
+            inlineParagraph ??= current
+        }
+      }
+      const parent: Node | null = current.parentNode
+      if (parent) {
+        current = parent
+        continue
+      }
+      // The top of an original node that a translation-only wrapper replaced:
+      // continue from the wrapper's place in the page.
+      const wrapper = this.detachedOriginalWrappers.get(current)
+      current = wrapper?.isConnected ? wrapper.parentNode : null
+    }
+    return inlineParagraph && { paragraph: inlineParagraph, translated: false }
+  }
+
+  private isInDetachedOriginal(node: Node): boolean {
+    let top = node
+    while (top.parentNode)
+      top = top.parentNode
+    return !!this.detachedOriginalWrappers.get(top)?.isConnected
+  }
+
+  /**
+   * Observes the original nodes a translation-only wrapper replaced, so that
+   * changes the site makes to them while they are out of the page are seen.
+   */
+  private watchDetachedOriginals(wrapper: HTMLElement, observer: MutationObserver): void {
+    for (const original of originalNodesMap.get(wrapper) ?? []) {
+      this.detachedOriginalWrappers.set(original, wrapper)
+      observer.observe(original, MUTATION_OBSERVER_OPTIONS)
+    }
+  }
+
+  /**
+   * Checks the paragraph again once the site stops changing it. Each further
+   * update of the same paragraph waits twice as long.
+   */
+  private scheduleParagraphUpdate(paragraph: HTMLElement, changed: Node): void {
+    const walkId = this.walkId
+    const changedElement = isHTMLElement(changed) ? changed : changed.parentElement
+    if (!walkId || this.isInHoverRestoredParagraph(paragraph) || (changedElement && this.isInHoverRestoredParagraph(changedElement)))
+      return
+    clearTimeout(this.paragraphUpdateTimers.get(paragraph))
+    const updates = this.paragraphUpdateCounts.get(paragraph) ?? 0
+    const delay = Math.min(PARAGRAPH_UPDATE_DELAY_MS * 2 ** updates, PARAGRAPH_UPDATE_MAX_DELAY_MS)
+    this.paragraphUpdateTimers.set(paragraph, setTimeout(() => {
+      this.paragraphUpdateTimers.delete(paragraph)
+      if (walkId === this.walkId)
+        this.updateChangedParagraph(paragraph, walkId)
+    }, delay))
+  }
+
+  /**
+   * Translates the paragraph again when its source text changed: removes its
+   * translations, which in translation-only mode puts back the original
+   * nodes with the site's changes, and observes it again, so that it waits
+   * for the viewport like any other paragraph.
+   */
+  private updateChangedParagraph(paragraph: HTMLElement, walkId: string): void {
+    const source = this.paragraphSources.get(paragraph)
+    if (source === undefined || !paragraph.isConnected || this.isInHoverRestoredParagraph(paragraph) || this.sourceText(paragraph) === source)
+      return
+
+    this.paragraphUpdateCounts.set(paragraph, (this.paragraphUpdateCounts.get(paragraph) ?? 0) + 1)
+    this.paragraphSources.delete(paragraph)
+    this.paragraphControllers.get(paragraph)?.abort()
+    this.paragraphControllers.delete(paragraph)
+    // A nested paragraph translated on its own keeps its translation.
+    for (const wrapper of paragraph.querySelectorAll<HTMLElement>(`.${CONTENT_WRAPPER_CLASS}`)) {
+      const found = wrapper.parentNode && this.findParagraphOf(wrapper.parentNode)
+      if (found && found !== OWN_CONTENT && found.paragraph === paragraph)
+        removeTranslatedWrapperWithRestore(wrapper)
+    }
+    // The wrappers leave in a batched DOM operation; walk after it.
+    batchDOMOperation(() => {
+      if (walkId === this.walkId && paragraph.isConnected)
+        void this.observeTopLevelParagraphs(paragraph)
+    })
+  }
+
+  /**
+   * The text of a paragraph as the site wrote it: translation-only wrappers
+   * give the original nodes they replaced, bilingual translations and hidden
+   * elements give nothing, and numbers are ignored, so that a counter or a
+   * clock in a paragraph does not ask for a new translation every second.
+   */
+  private sourceText(paragraph: HTMLElement): string {
+    let text = ""
+    const visit = (node: Node) => {
+      if (isTextNode(node)) {
+        text += node.data
+      }
+      else if (isHTMLElement(node)) {
+        if (node.classList.contains(CONTENT_WRAPPER_CLASS))
+          originalNodesMap.get(node)?.forEach(visit)
+        else if (!DONT_WALK_AND_TRANSLATE_TAGS.has(node.tagName) && (node === paragraph || !this.walkBlockedElements.has(node) || isDontWalkIntoButTranslateAsChildElement(node)))
+          node.childNodes.forEach(visit)
+      }
+    }
+    visit(paragraph)
+    return text.replace(/\d+/g, "0").replace(/\s+/g, " ").trim()
   }
 
   private isInHoverRestoredParagraph(node: HTMLElement): boolean {
@@ -592,14 +942,6 @@ export class PageTranslationManager implements IPageTranslationManager {
         return true
     }
     return false
-  }
-
-  private isWalkabilityAttributeMutation(record: MutationRecord): boolean {
-    return record.type === "attributes"
-      && (record.attributeName === "style"
-        || record.attributeName === "class"
-        || record.attributeName === "hidden"
-        || record.attributeName === "aria-hidden")
   }
 
   /**

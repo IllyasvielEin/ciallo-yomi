@@ -52,6 +52,8 @@ vi.mock("@/utils/host/dom/filter", () => ({
   isDontWalkIntoAndDontTranslateAsChildElement: mockIsDontWalkIntoAndDontTranslateAsChildElement,
   isDontWalkIntoButTranslateAsChildElement: mockIsDontWalkIntoButTranslateAsChildElement,
   isHTMLElement: (node: unknown) => node instanceof HTMLElement,
+  isTextNode: (node: unknown) => node instanceof Text,
+  isTranslatedWrapperNode: (node: unknown) => node instanceof HTMLElement && node.classList.contains("jiandao-translated-content-wrapper"),
 }))
 
 vi.mock("@/utils/host/dom/find", () => ({

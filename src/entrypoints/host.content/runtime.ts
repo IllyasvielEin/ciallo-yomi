@@ -142,7 +142,7 @@ export async function bootstrapHostContent(ctx: ContentScriptContext) {
     unwatchConfig()
     ++shortcutBindingVersion
     cleanupShortcuts()
-    manager.cancelParagraphTranslations()
+    manager.detach()
     unsubscribeWordPrefixEmphasis()
     wordPrefixEmphasis.setEnabled(false)
     cleanupTranslationStateListener()

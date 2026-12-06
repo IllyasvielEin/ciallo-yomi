@@ -337,3 +337,102 @@ it("user reads formulas in translation-only mode: Given a MathJax SVG formula an
   assert.equal(await translationsIn(page, "#missing"), 0, "a translation without the formula is not shown")
   assert.equal(await page.locator("#missing").innerHTML(), originalMissing, "the paragraph keeps its original text and formula")
 })
+
+const TRUNCATED_POST = "Mission control confirmed the launch window for Friday…"
+const EXPANDED_POST = "Mission control confirmed the launch window for Friday and the crew will board at dawn."
+const THREAD_START = "The first reply in the thread says the weather looks good"
+const THREAD_REST = " for the launch and the second reply agrees with it."
+const THREAD_MERGED = `${THREAD_START}${THREAD_REST}`
+
+/**
+ * A page that changes its content after it is translated, the way sites do
+ * on "Show more": it updates a text node in place (React keeps the node,
+ * even out of the page), replaces an ellipsis with more text, shows a
+ * collapsed panel and opens a <details>. A counter ticks in one paragraph.
+ * In translation-only mode the ellipsis is out of the page, so the site
+ * cannot find it to remove it, and only adds the text.
+ */
+const SHOW_MORE_PAGE = `<style>.collapsed .panel { display: none }</style><h1>Launch updates</h1><article>
+<div id="post"><span id="text">${TRUNCATED_POST}</span></div>
+<button id="more" type="button">Show more</button>
+<div id="thread"><span>${THREAD_START}</span><span id="ellipsis">…</span></div>
+<button id="more-thread" type="button">Read more</button>
+<p id="live">Viewers watching the launch stream from the visitor center right now: <span id="count">1200</span> people.</p>
+<section id="faq" class="collapsed"><div><p class="panel" id="panel">The panel explains how the booster returns to the landing pad after the flight.</p></div></section>
+<details id="details"><summary>Engine notes</summary><p id="details-body">Each engine ran for three full minutes on the test stand before the flight.</p></details>
+</article>
+<script>
+window.originalText = document.querySelector("#text").firstChild
+document.querySelector("#more").addEventListener("click", () => { window.originalText.data = ${JSON.stringify(EXPANDED_POST)} })
+document.querySelector("#more-thread").addEventListener("click", () => {
+  document.querySelector("#ellipsis")?.remove()
+  document.querySelector("#thread").append(" for the launch", Object.assign(document.createElement("span"), { textContent: " and the second reply agrees with it." }))
+})
+setInterval(() => {
+  const count = document.querySelector("#count")
+  count.textContent = String(Number(count.textContent) + 1)
+}, 200)
+</script>`
+
+/** Whether a translation request after the first `since` included `text`. */
+const wasSent = (text, since = 0) => service.translationRequests().slice(since).some(messages => messages.at(-1).content.includes(text))
+
+/** Clicks `button`, then waits until a new request includes `text` and `selector` has exactly one finished translation. */
+async function clickAndWaitForUpdatedTranslation(page, button, selector, text) {
+  const since = service.translationRequests().length
+  await page.locator(button).click()
+  for (let tries = 0; tries < 100 && !wasSent(text, since); tries++)
+    await page.waitForTimeout(100)
+  assert.ok(wasSent(text, since), `a request included: ${text}`)
+  await page.waitForFunction(selector => document.querySelectorAll(`${selector} .jiandao-translated-content-wrapper`).length === 1 && !document.querySelector(`${selector} .jiandao-spinner`), selector, { timeout: 20_000 })
+}
+
+it("user expands content after the page is translated: Given a translated page in bilingual mode, When the site expands a post in place, adds text to a reply, shows a collapsed panel and opens a <details>, Then each gets one new translation and the ticking counter sends none", async () => {
+  await setUpService()
+  const page = await openPage("/show-more", SHOW_MORE_PAGE)
+  await page.locator("h1").click()
+  await page.keyboard.press("Alt+E")
+  await page.locator("#post .jiandao-translated-block-content").waitFor({ timeout: 20_000 })
+  await page.locator("#thread .jiandao-translated-block-content").waitFor({ timeout: 20_000 })
+  assert.ok(!wasSent("booster returns") && !wasSent("three full minutes"), "the hidden panels were not sent")
+
+  await clickAndWaitForUpdatedTranslation(page, "#more", "#post", EXPANDED_POST)
+  await clickAndWaitForUpdatedTranslation(page, "#more-thread", "#thread", THREAD_MERGED)
+  await page.locator("#faq").evaluate((faq) => {
+    faq.className = "expanded"
+  })
+  await page.locator("#panel .jiandao-translated-block-content").waitFor({ timeout: 20_000 })
+  await page.locator("#details summary").click()
+  await page.locator("#details-body .jiandao-translated-block-content").waitFor({ timeout: 20_000 })
+
+  await page.waitForTimeout(1_500)
+  const liveRequests = service.translationRequests().filter(messages => messages.at(-1).content.includes("Viewers watching")).length
+  assert.equal(liveRequests, 1, "the paragraph with the ticking counter was sent once")
+  assert.equal(await translationsIn(page, "#post"), 1, "the expanded post has one translation")
+
+  await page.keyboard.press("Alt+E")
+  await page.waitForFunction(() => !document.querySelector(".jiandao-translated-content-wrapper"), undefined, { timeout: 10_000 })
+  assert.equal(await page.locator("#post").textContent(), EXPANDED_POST, "the expanded text stays after showing the original")
+  assert.equal(await page.locator("#thread").textContent(), THREAD_MERGED)
+})
+
+it("user expands a post in translation-only mode: Given a translated post whose text node the site keeps, When the site updates that node and adds text to a reply, Then the translations follow and showing the original gives the expanded text", async () => {
+  await setUpService()
+  await updateTranslateConfig({ mode: "translationOnly" })
+  const page = await openPage("/show-more-only", SHOW_MORE_PAGE)
+  await page.locator("h1").click()
+  await page.keyboard.press("Alt+E")
+  await page.waitForFunction(() => ["#post", "#thread"].every(selector => document.querySelector(selector).textContent.startsWith("【译】") && !document.querySelector(`${selector} .jiandao-spinner`)), undefined, { timeout: 20_000 })
+  assert.equal(await page.evaluate(() => window.originalText.isConnected), false, "the original text node is out of the page")
+
+  await clickAndWaitForUpdatedTranslation(page, "#more", "#post", EXPANDED_POST)
+  // Translation-only requests carry the paragraph's markup, so look for the added span's text.
+  await clickAndWaitForUpdatedTranslation(page, "#more-thread", "#thread", "the second reply agrees with it.")
+  assert.match(await page.locator("#post").textContent(), /^【译】/)
+
+  await page.keyboard.press("Alt+E")
+  await page.waitForFunction(() => !document.querySelector(".jiandao-translated-content-wrapper"), undefined, { timeout: 10_000 })
+  assert.equal(await page.locator("#post").textContent(), EXPANDED_POST)
+  assert.equal(await page.evaluate(() => document.querySelector("#text").firstChild === window.originalText), true, "the site's own text node is back")
+  assert.equal(await page.locator("#thread").textContent(), `${THREAD_START}…${THREAD_REST}`)
+})

@@ -30,3 +30,14 @@ export const PRELOAD_THRESHOLD = 0
  * paragraphs a fast scroll passes over send no request.
  */
 export const SCROLL_DWELL_MS = 180
+/**
+ * A translated paragraph whose text the site changes, such as after a "Show
+ * more" click, is checked again this long after the last change, so that a
+ * burst of DOM writes gives one new translation.
+ */
+export const PARAGRAPH_UPDATE_DELAY_MS = 300
+/**
+ * Each further update of the same paragraph waits twice as long, up to this,
+ * so that text the site keeps changing costs at most one request per wait.
+ */
+export const PARAGRAPH_UPDATE_MAX_DELAY_MS = 8000
