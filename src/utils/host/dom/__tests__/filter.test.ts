@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   BLOCK_CONTENT_CLASS,
@@ -10,6 +10,7 @@ import {
 import {
   isDontWalkIntoAndDontTranslateAsChildElement,
   isDontWalkIntoButTranslateAsChildElement,
+  isFormulaElement,
   isShallowBlockHTMLElement,
   isShallowInlineHTMLElement,
   isTranslatedContentNode,
@@ -145,6 +146,69 @@ describe("isDontWalkIntoAndDontTranslateAsChildElement", () => {
     it("keeps a <header> inside the content container in the main scope", () => {
       expect(isDontWalkIntoAndDontTranslateAsChildElement(mount(`<article><header data-target></header></article>`), "main", null)).toBe(false)
       expect(isDontWalkIntoAndDontTranslateAsChildElement(mount(`<main><div><header data-target></header></div></main>`), "main", null)).toBe(false)
+    })
+  })
+
+  describe("visually hidden text", () => {
+    function mount(html: string): HTMLElement {
+      document.body.innerHTML = html
+      return document.querySelector("[data-target]") as HTMLElement
+    }
+
+    afterEach(() => {
+      document.body.innerHTML = ""
+    })
+
+    it.each([
+      // jsdom cannot parse rect(0 0 0 0); the browser test covers that form.
+      ["a zero clip", "position:absolute;clip:rect(0px, 0px, 0px, 0px)"],
+      ["a one-pixel clip with commas", "position:absolute;clip:rect(1px, 1px, 1px, 1px)"],
+      ["a 50% inset clip path", "clip-path:inset(50%)"],
+      ["a one-pixel box that hides its overflow", "position:absolute;width:1px;height:1px;overflow:hidden"],
+    ])("skips text hidden with %s in every scope", (_, style) => {
+      const element = mount(`<span data-target style="${style}">Upvote</span>`)
+      for (const scope of ["full", "main", null] as const)
+        expect(isDontWalkIntoAndDontTranslateAsChildElement(element, scope, null)).toBe(true)
+    })
+
+    it.each([
+      `<faceplate-screen-reader-content data-target>Go to comments</faceplate-screen-reader-content>`,
+      `<span data-target class="screen-reader-text">Skip to content</span>`,
+    ])("skips screen reader elements without a style sheet: %s", (html) => {
+      expect(isDontWalkIntoAndDontTranslateAsChildElement(mount(html), "full", null)).toBe(true)
+    })
+
+    it.each([
+      ["a clip without absolute position", "clip:rect(0 0 0 0)"],
+      ["a one-pixel width alone", "width:1px;overflow:hidden"],
+      ["a collapsed height alone", "height:0;overflow:hidden"],
+    ])("walks text with %s", (_, style) => {
+      expect(isDontWalkIntoAndDontTranslateAsChildElement(mount(`<div data-target style="${style}">Text</div>`), "full", null)).toBe(false)
+    })
+  })
+
+  describe("formulas", () => {
+    afterEach(() => {
+      document.body.innerHTML = ""
+    })
+
+    it.each([
+      `<math class="ltx_Math" alttext="d"><semantics><mi>d</mi></semantics></math>`,
+      `<span class="katex"><span class="katex-mathml"></span><span class="katex-html" aria-hidden="true">x</span></span>`,
+      `<span class="katex-display"><span class="katex">x</span></span>`,
+      `<mjx-container class="MathJax" jax="CHTML"><mjx-math></mjx-math></mjx-container>`,
+      `<span class="MathJax" id="MathJax-Element-1-Frame"><span class="math">x</span></span>`,
+      `<table class="ltx_equation ltx_eqn_table"><tbody><tr><td>x</td></tr></tbody></table>`,
+    ])("never walks a formula, in any scope, without reading its style: %s", (html) => {
+      document.body.innerHTML = html
+      const formula = document.body.firstElementChild as HTMLElement
+      const getComputedStyle = vi.spyOn(window, "getComputedStyle")
+      expect(isFormulaElement(formula)).toBe(true)
+      for (const scope of ["full", "main", null] as const)
+        expect(isDontWalkIntoAndDontTranslateAsChildElement(formula, scope, null)).toBe(true)
+      // jsdom cannot compute the style of a MathML element; a browser can, but need not.
+      expect(getComputedStyle).not.toHaveBeenCalled()
+      getComputedStyle.mockRestore()
     })
   })
 })

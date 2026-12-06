@@ -2,6 +2,7 @@ import type { TranslationScope } from "@/types/config/translate"
 import type { SiteContentRule } from "@/utils/constants/site-content-rules"
 import { FORM_WIDGET_ROLES, SKIP_ROLES, SKIP_TAGS } from "@/utils/constants/content-rules"
 import { SITE_CONTENT_RULES } from "@/utils/constants/site-content-rules"
+import { isMainScopeNoise } from "./content-noise"
 
 /** The built-in rule for a hostname, matched exactly or as a parent domain. */
 export function getSiteContentRule(hostname: string, rules: readonly SiteContentRule[] = SITE_CONTENT_RULES): SiteContentRule | null {
@@ -14,7 +15,8 @@ export function getSiteContentRule(hostname: string, rules: readonly SiteContent
  * form widgets in "main" (see constants/content-rules.ts), elements outside
  * every `include` selector of the site's rule in "main", and the rule's
  * `exclude` selectors in any scope. An element that contains an `include`
- * match is walked into even if it is outside one.
+ * match is walked into even if it is outside one. On a site without a rule,
+ * "main" also skips the page noise that content-noise.ts finds.
  */
 export function isExcludedByScope(
   element: HTMLElement,
@@ -33,7 +35,7 @@ export function isExcludedByScope(
     return true
 
   if (!rule)
-    return false
+    return isMainScopeNoise(element)
   const selector = rule.include.join(",")
   return !element.closest(selector) && !element.querySelector(selector)
 }

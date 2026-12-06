@@ -8,9 +8,11 @@ import {
   WALKED_ATTRIBUTE,
 } from "../../../constants/dom-labels"
 import { batchDOMOperation } from "../../dom/batch-dom"
+import { isMetadataText } from "../../dom/content-noise"
 import { isExcludedByScope } from "../../dom/content-scope"
 import { isBlockTransNode, isHTMLElement, isInlineTransNode, isTextNode, isTransNode } from "../../dom/filter"
 import { unwrapDeepestOnlyHTMLChild } from "../../dom/find"
+import { insertFormulaCopies, outerHTMLWithFormulaPlaceholders, withoutFormulaPlaceholders } from "../../dom/formula"
 import { getOwnerDocument } from "../../dom/node"
 import { extractTextContent } from "../../dom/traversal"
 import { removeTranslatedWrapperWithRestore } from "../dom/translation-cleanup"
@@ -34,6 +36,20 @@ function getDisplayTranslation(sourceText: string, translatedText: string | unde
   return prepareTranslationText(sourceText) === prepareTranslationText(translatedText)
     ? ""
     : translatedText
+}
+
+/**
+ * Text not worth a request: no letters, a number, a single character, the
+ * target language already, or, in the "main" scope, only metadata such as
+ * a date or a count.
+ */
+function isUntranslatableText(text: string, config: Config, scope: TranslationScope | null): boolean {
+  const words = withoutFormulaPlaceholders(text).trim()
+  return !words
+    || isNumericContent(words)
+    || shouldFilterSmallParagraph(words)
+    || (scope === "main" && isMetadataText(words))
+    || isParagraphInTargetLanguage(words, config.language.targetCode)
 }
 
 /**
@@ -97,13 +113,9 @@ export async function translateNodesBilingualMode(
       }
     }
 
-    const textContent = transNodes.map(node => extractTextContent(node, config, scope)).join("").trim()
-    if (!textContent || isNumericContent(textContent))
-      return
-
-    if (shouldFilterSmallParagraph(textContent))
-      return
-    if (isParagraphInTargetLanguage(textContent, config.language.targetCode))
+    const formulas: Element[] = []
+    const textContent = transNodes.map(node => extractTextContent(node, config, scope, formulas)).join("").trim()
+    if (isUntranslatableText(textContent, config, scope))
       return
 
     const ownerDoc = getOwnerDocument(targetNode)
@@ -156,6 +168,7 @@ export async function translateNodesBilingualMode(
       paragraph ? isBlockTransNode(paragraph) || (forceBlockTranslation && !isInlineTransNode(paragraph)) : forceBlockTranslation,
       paragraph,
       container,
+      formulas,
     )
   }
   finally {
@@ -244,12 +257,7 @@ export async function translateNodeTranslationOnlyMode(
     }
 
     const innerTextContent = transNodes.map(node => extractTextContent(node, config, scope)).join("")
-    if (!innerTextContent.trim() || isNumericContent(innerTextContent))
-      return
-
-    if (shouldFilterSmallParagraph(innerTextContent))
-      return
-    if (isParagraphInTargetLanguage(innerTextContent, config.language.targetCode))
+    if (isUntranslatableText(innerTextContent, config, scope))
       return
 
     const cleanTextContent = (content: string): string => {
@@ -262,11 +270,12 @@ export async function translateNodeTranslationOnlyMode(
       return cleanedContent
     }
 
+    const formulas: Element[] = []
     const getStringFormatFromNode = (node: Element | Text) => {
       if (isTextNode(node)) {
         return node.textContent
       }
-      return node.outerHTML
+      return outerHTMLWithFormulaPlaceholders(node, formulas)
     }
 
     const textContent = cleanTextContent(transNodes.map(getStringFormatFromNode).join(""))
@@ -314,6 +323,7 @@ export async function translateNodeTranslationOnlyMode(
     }
 
     translatedWrapperNode.innerHTML = translatedText
+    insertFormulaCopies(translatedWrapperNode, formulas)
 
     // Batch final DOM mutations to reduce layout thrashing
     batchDOMOperation(() => {

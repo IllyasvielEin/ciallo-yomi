@@ -252,3 +252,58 @@ it("user reads a page with a menu in a shadow root: Given main content scope and
   await page.waitForTimeout(1_500)
   assert.equal(await page.evaluate(() => document.querySelector("my-menu").shadowRoot.querySelectorAll(".jiandao-translated-content-wrapper").length), 0)
 })
+
+const FORMULA_PAGE = `<h1>Attention heads</h1><main>
+<p id="prose">In this model, <math id="m1" class="ltx_Math" alttext="d" display="inline"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math> is the embedding dimension of each attention head.</p>
+<p id="hidden-holder">Every reader of the page can see this sentence about the heads.<span id="clipped" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0">Upvote this post for the screen reader</span></p>
+<p>Readers see this sentence too.<span style="position:absolute;clip:rect(0 0 0 0)">Clipped away for the screen reader</span><span style="clip-path:inset(50%)">Go to the comments of this post</span></p>
+<table style="width:600px"><tr><td id="label" style="width:120px">Population</td><td id="description">The population of the city proper has grown every year since the war ended.</td></tr></table>
+</main>`
+
+/** The texts of the translation requests, joined. */
+const sentTexts = () => service.translationRequests().map(messages => messages.at(-1).content).join("\n")
+
+it("user reads a page with hidden text, a narrow label column and a formula: Given the main scope, When the page is translated and then shown in the original, Then only visible prose is sent and the formula never changes", async () => {
+  await setUpService()
+  const page = await openPage("/formula", FORMULA_PAGE)
+  const formulaHTML = () => page.locator("#prose math").first().evaluate(math => math.outerHTML)
+  const originalProse = await page.locator("#prose").innerHTML()
+  const originalFormula = await formulaHTML()
+
+  await page.locator("h1").click()
+  await page.keyboard.press("Alt+E")
+  await page.locator("#description .jiandao-translated-block-content").waitFor({ timeout: 20_000 })
+  await page.locator("#prose .jiandao-translated-block-content").waitFor({ timeout: 20_000 })
+  await page.waitForTimeout(1_000)
+
+  const sent = sentTexts()
+  assert.match(sent, /In this model, ⟦0⟧ is the embedding dimension/, "the formula is sent as a placeholder")
+  assert.doesNotMatch(sent, /<math|Upvote this post|Clipped away|Go to the comments|Population/, `hidden text, formulas and short labels are not sent: ${sent}`)
+  assert.equal(await translationsIn(page, "#label"), 0, "the narrow label cell has no translation")
+  assert.equal(await formulaHTML(), originalFormula, "the formula in the page is unchanged")
+
+  await page.keyboard.press("Alt+E")
+  await page.waitForFunction(() => !document.querySelector(".jiandao-translated-content-wrapper"), undefined, { timeout: 10_000 })
+  assert.equal(await page.locator("#prose").innerHTML(), originalProse, "the paragraph with the formula is back as it was")
+})
+
+it("user shows the original of a translation-only paragraph with a formula: Given a paragraph with MathML, When it is translated and then shown in the original, Then the same formula element is back unchanged", async () => {
+  await setUpService()
+  await updateTranslateConfig({ mode: "translationOnly" })
+  const page = await openPage("/formula-only", FORMULA_PAGE)
+  await page.evaluate(() => {
+    window.formula = document.querySelector("#prose math")
+    window.formulaHTML = window.formula.outerHTML
+  })
+  const originalProse = await page.locator("#prose").innerHTML()
+
+  await page.locator("h1").click()
+  await page.keyboard.press("Alt+E")
+  await page.waitForFunction(() => document.querySelector("#prose").textContent.startsWith("【译】") && !document.querySelector("#prose .jiandao-spinner"), undefined, { timeout: 20_000 })
+  assert.ok(await page.evaluate(() => window.formula.outerHTML === window.formulaHTML), "the detached formula is unchanged while the translation shows")
+
+  await page.keyboard.press("Alt+E")
+  await page.waitForFunction(() => !document.querySelector(".jiandao-translated-content-wrapper"), undefined, { timeout: 10_000 })
+  assert.equal(await page.locator("#prose").innerHTML(), originalProse)
+  assert.ok(await page.evaluate(() => document.querySelector("#prose math") === window.formula && window.formula.outerHTML === window.formulaHTML), "the same formula element is back, unchanged")
+})

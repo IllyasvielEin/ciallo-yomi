@@ -9,7 +9,7 @@ import {
   INLINE_CONTENT_CLASS,
   NOTRANSLATE_CLASS,
 } from "@/utils/constants/dom-labels"
-import { CUSTOM_DONT_WALK_INTO_ELEMENT_SELECTOR_MAP, CUSTOM_FORCE_BLOCK_TRANSLATION_SELECTOR_MAP, DONT_WALK_AND_TRANSLATE_TAGS, DONT_WALK_BUT_TRANSLATE_TAGS, FORCE_BLOCK_TAGS } from "@/utils/constants/dom-rules"
+import { CUSTOM_DONT_WALK_INTO_ELEMENT_SELECTOR_MAP, CUSTOM_FORCE_BLOCK_TRANSLATION_SELECTOR_MAP, DONT_WALK_AND_TRANSLATE_TAGS, DONT_WALK_BUT_TRANSLATE_TAGS, FORCE_BLOCK_TAGS, FORMULA_SELECTOR, VISUALLY_HIDDEN_CLASSES } from "@/utils/constants/dom-rules"
 import { getSiteContentRule, isExcludedByScope } from "./content-scope"
 
 export function isEditable(element: HTMLElement): boolean {
@@ -35,8 +35,7 @@ export function isShallowInlineTransNode(node: Node): boolean {
 
 // treat large floating letter on some news websites as inline node
 // for example: https://www.economist.com/business/2025/08/21/china-is-quietly-upstaging-america-with-its-open-models
-function isLargeInitialFloatingLetter(element: HTMLElement): boolean {
-  const computedStyle = window.getComputedStyle(element)
+function isLargeInitialFloatingLetter(element: HTMLElement, computedStyle: CSSStyleDeclaration): boolean {
   return computedStyle.float === "left" && !!element.nextSibling && isShallowInlineTransNode(element.nextSibling)
 }
 
@@ -76,7 +75,7 @@ export function isShallowInlineHTMLElement(element: HTMLElement): boolean {
 
   const computedStyle = window.getComputedStyle(element)
 
-  if (isLargeInitialFloatingLetter(element)) {
+  if (isLargeInitialFloatingLetter(element, computedStyle)) {
     return true
   }
 
@@ -95,13 +94,13 @@ export function isShallowBlockTransNode(node: Node): boolean {
 }
 
 export function isShallowBlockHTMLElement(element: HTMLElement): boolean {
-  const computedStyle = window.getComputedStyle(element)
-
   if (FORCE_BLOCK_TAGS.has(element.tagName)) {
     return true
   }
 
-  if (isLargeInitialFloatingLetter(element)) {
+  const computedStyle = window.getComputedStyle(element)
+
+  if (isLargeInitialFloatingLetter(element, computedStyle)) {
     return false
   }
 
@@ -141,30 +140,49 @@ export function isDontWalkIntoButTranslateAsChildElement(element: HTMLElement): 
   return dontWalkClass || dontWalkTag
 }
 
+/** A clip that leaves at most one pixel: rect(0 0 0 0), rect(1px, 1px, 1px, 1px) and the like. */
+const TINY_CLIP_RE = /^rect\(\s*[01](?:px)?(?:[\s,]+[01](?:px)?){3}\s*\)$/
+const HALF_INSET_RE = /^inset\(\s*50%/
+
+/**
+ * Text kept in the page for screen readers only: the common "sr-only"
+ * patterns of a one-pixel clip, a 50% inset clip path, or a box of at most
+ * one pixel that hides its overflow. The class and tag names catch the same
+ * pattern where no style sheet applies, such as in tests.
+ */
+export function isVisuallyHidden(element: Element, style: CSSStyleDeclaration = window.getComputedStyle(element)): boolean {
+  if (TINY_CLIP_RE.test(style.clip.trim()) && (style.position === "absolute" || style.position === "fixed"))
+    return true
+  if (HALF_INSET_RE.test(style.clipPath.trim()))
+    return true
+  if (Number.parseFloat(style.width) <= 1 && Number.parseFloat(style.height) <= 1 && /hidden|clip/.test(style.overflow))
+    return true
+  return VISUALLY_HIDDEN_CLASSES.some(cls => element.classList.contains(cls))
+    || element.tagName.toLowerCase().includes("screen-reader")
+}
+
+/** Elements a reader cannot see: hidden by attribute, by display or visibility, or visually hidden. */
+export function isHiddenElement(element: HTMLElement): boolean {
+  if (element.hidden || element.getAttribute("aria-hidden") === "true")
+    return true
+  const style = window.getComputedStyle(element)
+  return style.display === "none" || style.visibility === "hidden" || isVisuallyHidden(element, style)
+}
+
+/** Math, rendered or not: MathML and the containers of KaTeX, MathJax and LaTeXML. */
+export function isFormulaElement(element: Element): boolean {
+  return element.matches(FORMULA_SELECTOR)
+}
+
 export function isDontWalkIntoAndDontTranslateAsChildElement(
   element: HTMLElement,
   scope: TranslationScope | null = "full",
   rule?: SiteContentRule | null,
 ): boolean {
-  if (scope && isExcludedByScope(element, scope, rule))
+  if (DONT_WALK_AND_TRANSLATE_TAGS.has(element.tagName) || isFormulaElement(element) || isCustomDontWalkIntoElement(element) || isHiddenElement(element))
     return true
 
-  const dontWalkCustomElement = isCustomDontWalkIntoElement(element)
-  const dontWalkInvalidTag = DONT_WALK_AND_TRANSLATE_TAGS.has(element.tagName)
-  const dontWalkCSS
-    = window.getComputedStyle(element).display === "none"
-      || window.getComputedStyle(element).visibility === "hidden"
-  const dontWalkHidden = element.hidden
-  const dontWalkAriaHidden = element.getAttribute("aria-hidden") === "true"
-  const dontWalkVisuallyHidden = ["sr-only", "visually-hidden"].some(cls =>
-    element.classList.contains(cls),
-  )
-
-  if (dontWalkCustomElement || dontWalkInvalidTag || dontWalkCSS || dontWalkHidden || dontWalkAriaHidden || dontWalkVisuallyHidden) {
-    return true
-  }
-
-  return false
+  return !!scope && isExcludedByScope(element, scope, rule)
 }
 
 export function isInlineTransNode(node: TransNode): boolean {

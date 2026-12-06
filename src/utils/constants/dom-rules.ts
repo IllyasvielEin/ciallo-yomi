@@ -61,6 +61,31 @@ export const MATH_TAGS = new Set([
   "semantics",
 ])
 
+/**
+ * Rendered math that must reach the page unchanged: MathML and the
+ * containers of KaTeX, MathJax 2/3 and LaTeXML (arXiv HTML). The walk never
+ * enters them; a translation carries each one as a placeholder and shows a
+ * copy (see utils/host/dom/formula.ts).
+ */
+export const FORMULA_SELECTOR = [
+  "math",
+  "mjx-container",
+  ".katex",
+  ".katex-display",
+  ".MathJax",
+  ".MathJax_Display",
+  ".MathJax_Preview",
+  ".MathJax_SVG",
+  ".MathJax_SVG_Display",
+  ".MathJax_CHTML",
+  ".ltx_Math",
+  ".ltx_equation",
+  ".ltx_equationgroup",
+].join(",")
+
+/** Class names of text kept for screen readers only, for pages without a style sheet that hides them. */
+export const VISUALLY_HIDDEN_CLASSES = ["sr-only", "visually-hidden", "visuallyhidden", "screen-reader-text"]
+
 // Don't walk into these tags
 export const DONT_WALK_AND_TRANSLATE_TAGS = new Set([
   "HEAD",

@@ -13,15 +13,27 @@ import {
   isCustomForceBlockTranslation,
   isDontWalkIntoAndDontTranslateAsChildElement,
   isDontWalkIntoButTranslateAsChildElement,
+  isFormulaElement,
   isHTMLElement,
   isShallowBlockHTMLElement,
   isShallowInlineHTMLElement,
   isTextNode,
 } from "./filter"
+import { formulaText } from "./formula"
 
 const NON_NEWLINE_WHITESPACE_RE = /[^\S\n]/
 
-export function extractTextContent(node: TransNode, config: Config, scope: TranslationScope | null = config.translate.page.scope): string {
+/**
+ * The text of `node` to translate. With `formulas`, each visible formula
+ * gives a placeholder and joins the list (see formula.ts); without, formulas
+ * give no text.
+ */
+export function extractTextContent(
+  node: TransNode,
+  config: Config,
+  scope: TranslationScope | null = config.translate.page.scope,
+  formulas?: Element[],
+): string {
   if (isTextNode(node)) {
     const text = node.textContent ?? ""
     const trimmed = text.trim()
@@ -47,6 +59,10 @@ export function extractTextContent(node: TransNode, config: Config, scope: Trans
   //   return ''
   // }
 
+  if (isFormulaElement(node)) {
+    return formulaText(node, formulas)
+  }
+
   if (isDontWalkIntoAndDontTranslateAsChildElement(node, scope)) {
     return ""
   }
@@ -55,7 +71,7 @@ export function extractTextContent(node: TransNode, config: Config, scope: Trans
   return childNodes.reduce((text: string, child: Node): string => {
     // TODO: support SVGElement in the future
     if (isTextNode(child) || isHTMLElement(child)) {
-      return text + extractTextContent(child, config, scope)
+      return text + extractTextContent(child, config, scope, formulas)
     }
     return text
   }, "")

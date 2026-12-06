@@ -1,9 +1,10 @@
 import { REACT_SHADOW_HOST_CLASS, TRANSLATION_ERROR_CONTAINER_CLASS, WORD_PREFIX_HIGHLIGHT } from "@/utils/constants/dom-labels"
+import { FORMULA_SELECTOR } from "@/utils/constants/dom-rules"
 import { isElement, isTextNode } from "./dom/filter"
 
-// Text in these elements keeps its look: code, controls, editable text, headings and text that is already bold.
+// Text in these elements keeps its look: code, formulas, controls, editable text, headings and text that is already bold.
 const EXCLUDED_SELECTOR = [
-  "script", "style", "noscript", "template", "svg", "math",
+  "script", "style", "noscript", "template", "svg", FORMULA_SELECTOR,
   "pre", "code", "kbd", "samp", "input", "textarea", "select", "button",
   "[contenteditable]", "[role=textbox]", "[role=button]",
   "b", "strong", "h1", "h2", "h3", "h4", "h5", "h6",

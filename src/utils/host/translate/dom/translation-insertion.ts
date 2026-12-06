@@ -8,6 +8,7 @@ import {
   PARAGRAPH_ATTRIBUTE,
 } from "../../../constants/dom-labels"
 import { isBlockTransNode, isCustomForceBlockTranslation, isHTMLElement, isInlineTransNode } from "../../dom/filter"
+import { insertFormulaCopies } from "../../dom/formula"
 import { getOwnerDocument } from "../../dom/node"
 import { decorateTranslationNode } from "../ui/decorate-translation"
 import { isForceInlineTranslation } from "../ui/translation-utils"
@@ -80,6 +81,7 @@ export async function insertTranslatedNodeIntoWrapper(
   forceBlockTranslation: boolean = false,
   paragraph: HTMLElement | null = isHTMLElement(targetNode) ? targetNode : targetNode.parentElement,
   container: HTMLElement | null = isHTMLElement(targetNode) ? targetNode : targetNode.parentElement,
+  formulas: readonly Element[] = [],
 ): Promise<void> {
   // Use the wrapper's owner document
   const ownerDoc = getOwnerDocument(translatedWrapperNode)
@@ -110,6 +112,7 @@ export async function insertTranslatedNodeIntoWrapper(
   }
 
   translatedNode.textContent = translatedText
+  insertFormulaCopies(translatedNode, formulas)
   translatedWrapperNode.appendChild(translatedNode)
   await decorateTranslationNode(translatedNode, translationNodeStyle)
 
