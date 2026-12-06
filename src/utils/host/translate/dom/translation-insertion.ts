@@ -68,9 +68,7 @@ export function addInlineTranslation(ownerDoc: Document, translatedWrapperNode: 
   translatedNode.className = `${NOTRANSLATE_CLASS} ${INLINE_CONTENT_CLASS}`
 }
 
-export function addBlockTranslation(ownerDoc: Document, translatedWrapperNode: HTMLElement, translatedNode: HTMLElement): void {
-  const brNode = ownerDoc.createElement("br")
-  translatedWrapperNode.appendChild(brNode)
+export function addBlockTranslation(translatedNode: HTMLElement): void {
   translatedNode.className = `${NOTRANSLATE_CLASS} ${BLOCK_CONTENT_CLASS}`
 }
 
@@ -80,28 +78,31 @@ export async function insertTranslatedNodeIntoWrapper(
   translatedText: string,
   translationNodeStyle: TranslationNodeStyleConfig,
   forceBlockTranslation: boolean = false,
+  paragraph: HTMLElement | null = isHTMLElement(targetNode) ? targetNode : targetNode.parentElement,
+  container: HTMLElement | null = isHTMLElement(targetNode) ? targetNode : targetNode.parentElement,
 ): Promise<void> {
   // Use the wrapper's owner document
   const ownerDoc = getOwnerDocument(translatedWrapperNode)
   const translatedNode = ownerDoc.createElement("span")
-  const forceInlineTranslation = isForceInlineTranslation(targetNode)
-  const customForceBlock = isHTMLElement(targetNode) && isCustomForceBlockTranslation(targetNode)
+  const forceInlineTranslation = isForceInlineTranslation(paragraph, container)
+  const customForceBlock = (paragraph && isCustomForceBlockTranslation(paragraph))
+    || (isHTMLElement(targetNode) && isCustomForceBlockTranslation(targetNode))
 
   // priority: customForceBlock > forceInlineTranslation > forceBlockTranslation > isInlineTransNode > isBlockTransNode
   if (customForceBlock) {
-    addBlockTranslation(ownerDoc, translatedWrapperNode, translatedNode)
+    addBlockTranslation(translatedNode)
   }
   else if (forceInlineTranslation) {
     addInlineTranslation(ownerDoc, translatedWrapperNode, translatedNode)
   }
   else if (forceBlockTranslation) {
-    addBlockTranslation(ownerDoc, translatedWrapperNode, translatedNode)
+    addBlockTranslation(translatedNode)
   }
   else if (isInlineTransNode(targetNode)) {
     addInlineTranslation(ownerDoc, translatedWrapperNode, translatedNode)
   }
   else if (isBlockTransNode(targetNode)) {
-    addBlockTranslation(ownerDoc, translatedWrapperNode, translatedNode)
+    addBlockTranslation(translatedNode)
   }
   else {
     // not inline or block, maybe notranslate

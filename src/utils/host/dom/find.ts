@@ -1,3 +1,4 @@
+import type { TranslationScope } from "@/types/config/translate"
 import { CONTENT_WRAPPER_CLASS } from "@/utils/constants/dom-labels"
 import { isDontWalkIntoAndDontTranslateAsChildElement, isHTMLElement, isShallowInlineHTMLElement, isTranslatedContentNode, isTranslatedWrapperNode } from "./filter"
 import { smashTruncationStyle } from "./style"
@@ -47,7 +48,7 @@ export function deepQueryTopLevelSelector(element: HTMLElement | ShadowRoot | Do
   return result
 }
 
-export function unwrapDeepestOnlyHTMLChild(element: HTMLElement) {
+export function unwrapDeepestOnlyHTMLChild(element: HTMLElement, scope: TranslationScope | null = "full") {
   let currentElement = element
   while (currentElement) {
     smashTruncationStyle(currentElement)
@@ -57,7 +58,7 @@ export function unwrapDeepestOnlyHTMLChild(element: HTMLElement) {
         return false
       if (child.nodeType === Node.TEXT_NODE)
         return true
-      return isHTMLElement(child) && !isDontWalkIntoAndDontTranslateAsChildElement(child)
+      return isHTMLElement(child) && !isDontWalkIntoAndDontTranslateAsChildElement(child, scope)
     }
 
     const effectiveChildNodes = [...currentElement.childNodes].filter(shouldKeepNode)

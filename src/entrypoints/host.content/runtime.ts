@@ -1,6 +1,5 @@
 import type { ContentScriptContext } from "#imports"
 import { subscribeLocalConfig } from "@/utils/config/storage"
-import { PRELOAD_MARGIN_PX, PRELOAD_THRESHOLD } from "@/utils/constants/translate"
 import { detectPageLanguageLightweight } from "@/utils/content/page-language"
 import { ensurePresetStyles } from "@/utils/host/translate/ui/style-injector"
 import { createWordPrefixEmphasisController } from "@/utils/host/word-prefix-emphasis"
@@ -9,6 +8,7 @@ import { onMessage, sendMessage } from "@/utils/message"
 import { areSamePageTranslationOrigin } from "@/utils/url"
 import { setupUrlChangeListener } from "./listen"
 import { mountHostToast } from "./mount-host-toast"
+import { bindHoverTranslationShortcut } from "./translation-control/bind-hover-translation-shortcut"
 import { bindTranslationShortcutKey } from "./translation-control/bind-translation-shortcut"
 import { watchConfigChanges } from "./translation-control/handle-config-change"
 import { PageTranslationManager } from "./translation-control/page-translation"
@@ -18,13 +18,36 @@ export async function bootstrapHostContent(ctx: ContentScriptContext) {
   const cleanupUrlListener = setupUrlChangeListener()
   const removeHostToast = window === window.top ? mountHostToast() : () => {}
 
-  const manager = new PageTranslationManager({
-    root: null,
-    rootMargin: `${PRELOAD_MARGIN_PX}px`,
-    threshold: PRELOAD_THRESHOLD,
-  })
+  const manager = new PageTranslationManager()
 
-  const unwatchConfig = watchConfigChanges(manager)
+  // Both shortcuts are bound again when either changes, so that a key freed
+  // by one and taken by the other is never caught by the old listener.
+  let cleanupShortcuts = () => {}
+  let shortcutBindingVersion = 0
+  const bindShortcuts = async () => {
+    const version = ++shortcutBindingVersion
+    cleanupShortcuts()
+    cleanupShortcuts = () => {}
+    // A failed shortcut read must not disable the popup's translation button.
+    const cleanups = await Promise.all([
+      bindTranslationShortcutKey(manager).catch((error) => {
+        logger.error("Failed to bind the page-translation shortcut", error)
+        return () => {}
+      }),
+      bindHoverTranslationShortcut(manager).catch((error) => {
+        logger.error("Failed to bind the hover translation shortcut", error)
+        return () => {}
+      }),
+    ])
+    const cleanup = () => cleanups.forEach(fn => fn())
+    if (version === shortcutBindingVersion)
+      cleanupShortcuts = cleanup
+    else
+      cleanup()
+  }
+  const unwatchConfig = watchConfigChanges(manager, () => {
+    void bindShortcuts()
+  })
   const wordPrefixEmphasis = createWordPrefixEmphasisController(document)
   const unsubscribeWordPrefixEmphasis = subscribeLocalConfig(config => wordPrefixEmphasis.setEnabled(config?.reading.wordPrefixEmphasis === true))
 
@@ -69,14 +92,7 @@ export async function bootstrapHostContent(ctx: ContentScriptContext) {
       })
     : () => {}
 
-  // A failed shortcut read must not disable the popup's translation button.
-  let cleanupTranslationShortcut = () => {}
-  try {
-    cleanupTranslationShortcut = await bindTranslationShortcutKey(manager)
-  }
-  catch (error) {
-    logger.error("Failed to bind the page-translation shortcut", error)
-  }
+  await bindShortcuts()
 
   // For late-loading iframes: check if translation is already enabled for this tab
   let translationEnabled = false
@@ -123,8 +139,10 @@ export async function bootstrapHostContent(ctx: ContentScriptContext) {
   ctx.onInvalidated(() => {
     removeHostToast()
     cleanupUrlListener()
-    cleanupTranslationShortcut()
     unwatchConfig()
+    ++shortcutBindingVersion
+    cleanupShortcuts()
+    manager.cancelParagraphTranslations()
     unsubscribeWordPrefixEmphasis()
     wordPrefixEmphasis.setEnabled(false)
     cleanupTranslationStateListener()

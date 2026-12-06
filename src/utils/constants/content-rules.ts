@@ -11,7 +11,7 @@ export const SKIP_TAGS: ReadonlySet<string> = new Set(["SCRIPT", "STYLE", "NOSCR
 export const SKIP_ROLES: ReadonlySet<string> = new Set(["navigation", "banner", "contentinfo", "complementary", "search", "menu", "menubar", "dialog", "toolbar", "tablist"])
 
 /**
- * Autocomplete and pickers, skipped in every translation scope: translating
+ * Autocomplete and pickers skipped in the main scope: translating
  * their options changes what the page submits or matches.
  */
 export const FORM_WIDGET_ROLES: ReadonlySet<string> = new Set(["combobox", "listbox", "option", "searchbox", "textbox", "spinbutton", "slider"])

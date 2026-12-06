@@ -29,6 +29,9 @@ export function resolvePromptReplacementValue(value: string | null | undefined, 
   return typeof value === "string" && value.trim() !== "" ? value : fallback
 }
 
+const PAGE_TOKENS = [WEB_TITLE, WEB_DESCRIPTION, WEB_CONTENT, WEB_SUMMARY].map(getTokenCellText)
+const MARKDOWN_HEADING_RE = /^ {0,3}#{1,6}[ \t]+\S/
+
 /**
  * Places the batch rules in a system prompt. For provider prefix caches
  * (DeepSeek and others match the longest identical prefix), the parts that
@@ -36,13 +39,22 @@ export function resolvePromptReplacementValue(value: string | null | undefined, 
  * batch rules, then the first section that uses a page token
  * ({{webTitle}}, {{webDescription}}, {{webContent}}, {{webSummary}}) and
  * everything after it. A prompt without page tokens gets the rules appended.
- *
- * TODO(track-a): move the batch rules ahead of the page-token section; this
- * still appends them, as before.
  */
 export function composeTranslateSystemPrompt(systemPrompt: string, isBatch: boolean): string {
   if (!isBatch)
     return systemPrompt
+
+  const lines = systemPrompt.split("\n")
+  const firstPageLine = lines.findIndex(line => PAGE_TOKENS.some(token => line.includes(token)))
+  if (firstPageLine !== -1) {
+    const heading = lines.slice(0, firstPageLine + 1).findLastIndex(line => MARKDOWN_HEADING_RE.test(line))
+    const paragraph = lines.slice(0, firstPageLine).findLastIndex(line => !line.trim()) + 1
+    const section = heading >= 0 ? heading : paragraph
+    const rules = lines.slice(0, section).join("\n").trimEnd()
+    const metadata = lines.slice(section).join("\n")
+    return [rules, DEFAULT_BATCH_TRANSLATE_PROMPT.trimEnd(), metadata].filter(Boolean).join("\n\n")
+  }
+
   return `${systemPrompt}
 
 ${DEFAULT_BATCH_TRANSLATE_PROMPT}`

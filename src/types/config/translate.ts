@@ -9,7 +9,8 @@ export const translationModeSchema = z.enum(TRANSLATION_MODES)
  * Which part of a page is translated. "main" skips page chrome (navigation,
  * sidebars, header and footer outside the article, forms, autocomplete) and,
  * on sites with a built-in rule, keeps to the rule's content selectors.
- * "full" translates everything the walk reaches, as before.
+ * "full" translates the whole page, including the header, navigation and
+ * footer that earlier builds skipped next to an <article> or <main>.
  */
 export const TRANSLATION_SCOPES = ["main", "full"] as const
 export const translationScopeSchema = z.enum(TRANSLATION_SCOPES)

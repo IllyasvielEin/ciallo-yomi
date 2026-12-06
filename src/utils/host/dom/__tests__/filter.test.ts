@@ -126,7 +126,7 @@ describe("isDontWalkIntoAndDontTranslateAsChildElement", () => {
   })
 
   describe("page chrome", () => {
-    // Pages that mark up their main content lose their header, nav and footer; other pages are translated whole.
+    // "full" translates the page chrome too; "main" skips it, except a header inside the content.
     function mount(html: string): HTMLElement {
       document.body.innerHTML = html
       return document.querySelector("[data-target]") as HTMLElement
@@ -136,24 +136,15 @@ describe("isDontWalkIntoAndDontTranslateAsChildElement", () => {
       document.body.innerHTML = ""
     })
 
-    it.each(["header", "footer", "nav"])("skips a top-level <%s> when the page has an <article>", (tag) => {
+    it.each(["header", "footer", "nav"])("keeps a top-level <%s> in the full scope even when the page has an <article>", (tag) => {
       const element = mount(`<${tag} data-target></${tag}><article><p>Body</p></article>`)
-      expect(isDontWalkIntoAndDontTranslateAsChildElement(element)).toBe(true)
+      expect(isDontWalkIntoAndDontTranslateAsChildElement(element, "full", null)).toBe(false)
+      expect(isDontWalkIntoAndDontTranslateAsChildElement(element, "main", null)).toBe(true)
     })
 
-    it("skips a top-level <header> when the page has a <main>", () => {
-      const element = mount(`<header data-target></header><main><p>Body</p></main>`)
-      expect(isDontWalkIntoAndDontTranslateAsChildElement(element)).toBe(true)
-    })
-
-    it("keeps a <header> or <footer> inside the content container", () => {
-      expect(isDontWalkIntoAndDontTranslateAsChildElement(mount(`<article><header data-target></header></article>`))).toBe(false)
-      expect(isDontWalkIntoAndDontTranslateAsChildElement(mount(`<main><div><footer data-target></footer></div></main>`))).toBe(false)
-    })
-
-    it("keeps every <header> when the page does not mark up its main content", () => {
-      const element = mount(`<header data-target></header><div><p>Body</p></div>`)
-      expect(isDontWalkIntoAndDontTranslateAsChildElement(element)).toBe(false)
+    it("keeps a <header> inside the content container in the main scope", () => {
+      expect(isDontWalkIntoAndDontTranslateAsChildElement(mount(`<article><header data-target></header></article>`), "main", null)).toBe(false)
+      expect(isDontWalkIntoAndDontTranslateAsChildElement(mount(`<main><div><header data-target></header></div></main>`), "main", null)).toBe(false)
     })
   })
 })

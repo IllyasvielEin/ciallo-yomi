@@ -25,7 +25,11 @@ export function unmarkTranslatingInWalk(nodes: ChildNode[], walkId: string): voi
   })
 }
 
-export const originalContentMap = new Map<Element, string>()
+/**
+ * The original nodes that a translation-only wrapper replaced. Restoring puts
+ * these same nodes back, so that they keep their listeners and their place.
+ */
+export const originalNodesMap = new WeakMap<HTMLElement, ChildNode[]>()
 
 // Pre-compiled regex for better performance - removes all mark attributes
 export const MARK_ATTRIBUTES_REGEX = new RegExp(`\\s*(?:${[...MARK_ATTRIBUTES].join("|")})(?:=['""][^'"]*['""]|=[^\\s>]*)?`, "g")

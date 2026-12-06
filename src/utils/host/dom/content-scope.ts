@@ -1,5 +1,6 @@
 import type { TranslationScope } from "@/types/config/translate"
 import type { SiteContentRule } from "@/utils/constants/site-content-rules"
+import { FORM_WIDGET_ROLES, SKIP_ROLES, SKIP_TAGS } from "@/utils/constants/content-rules"
 import { SITE_CONTENT_RULES } from "@/utils/constants/site-content-rules"
 
 /** The built-in rule for a hostname, matched exactly or as a parent domain. */
@@ -14,13 +15,25 @@ export function getSiteContentRule(hostname: string, rules: readonly SiteContent
  * every `include` selector of the site's rule in "main", and the rule's
  * `exclude` selectors in any scope. An element that contains an `include`
  * match is walked into even if it is outside one.
- *
- * TODO(track-a): implement. Until then nothing is excluded, as before.
  */
 export function isExcludedByScope(
-  _element: HTMLElement,
-  _scope: TranslationScope,
-  _rule: SiteContentRule | null = getSiteContentRule(window.location.hostname),
+  element: HTMLElement,
+  scope: TranslationScope,
+  rule: SiteContentRule | null = getSiteContentRule(window.location.hostname),
 ): boolean {
-  return false
+  if (rule?.exclude?.length && element.matches(rule.exclude.join(",")))
+    return true
+  if (scope === "full")
+    return false
+
+  const role = element.getAttribute("role") ?? ""
+  const skippedTag = SKIP_TAGS.has(element.tagName)
+    && (element.tagName !== "HEADER" || !element.closest("article, main"))
+  if (skippedTag || SKIP_ROLES.has(role) || FORM_WIDGET_ROLES.has(role) || element.hasAttribute("aria-autocomplete"))
+    return true
+
+  if (!rule)
+    return false
+  const selector = rule.include.join(",")
+  return !element.closest(selector) && !element.querySelector(selector)
 }

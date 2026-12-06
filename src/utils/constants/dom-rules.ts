@@ -97,10 +97,7 @@ export const FORCE_INLINE_TRANSLATION_TAGS = new Set([
   "BUTTON",
   "SELECT",
   "OPTION",
-  "SPAN",
 ])
-
-export const MAIN_CONTENT_IGNORE_TAGS = new Set(["HEADER", "FOOTER", "NAV", "NOSCRIPT"])
 
 export const CUSTOM_DONT_WALK_INTO_ELEMENT_SELECTOR_MAP: Record<string, string[]> = {
   "chatgpt.com": [

@@ -1,4 +1,6 @@
+import type { TranslationScope } from "@/types/config/translate"
 import type { TransNode } from "@/types/dom"
+import type { SiteContentRule } from "@/utils/constants/site-content-rules"
 import {
   BLOCK_ATTRIBUTE,
   BLOCK_CONTENT_CLASS,
@@ -7,7 +9,8 @@ import {
   INLINE_CONTENT_CLASS,
   NOTRANSLATE_CLASS,
 } from "@/utils/constants/dom-labels"
-import { CUSTOM_DONT_WALK_INTO_ELEMENT_SELECTOR_MAP, CUSTOM_FORCE_BLOCK_TRANSLATION_SELECTOR_MAP, DONT_WALK_AND_TRANSLATE_TAGS, DONT_WALK_BUT_TRANSLATE_TAGS, FORCE_BLOCK_TAGS, MAIN_CONTENT_IGNORE_TAGS } from "@/utils/constants/dom-rules"
+import { CUSTOM_DONT_WALK_INTO_ELEMENT_SELECTOR_MAP, CUSTOM_FORCE_BLOCK_TRANSLATION_SELECTOR_MAP, DONT_WALK_AND_TRANSLATE_TAGS, DONT_WALK_BUT_TRANSLATE_TAGS, FORCE_BLOCK_TAGS } from "@/utils/constants/dom-rules"
+import { getSiteContentRule, isExcludedByScope } from "./content-scope"
 
 export function isEditable(element: HTMLElement): boolean {
   const tag = element.tagName
@@ -138,31 +141,15 @@ export function isDontWalkIntoButTranslateAsChildElement(element: HTMLElement): 
   return dontWalkClass || dontWalkTag
 }
 
-function isInsideContentContainer(element: HTMLElement): boolean {
-  let current: HTMLElement | null = element.parentElement
-  while (current) {
-    if (current.tagName === "ARTICLE" || current.tagName === "MAIN") {
-      return true
-    }
-    current = current.parentElement
-  }
-  return false
-}
+export function isDontWalkIntoAndDontTranslateAsChildElement(
+  element: HTMLElement,
+  scope: TranslationScope | null = "full",
+  rule?: SiteContentRule | null,
+): boolean {
+  if (scope && isExcludedByScope(element, scope, rule))
+    return true
 
-/**
- * Whether the page marks up its main content with <article> or <main>. Only
- * then are page chrome elements (header, nav, footer) outside it skipped; a
- * page without that markup is translated as a whole.
- */
-function hasContentContainer(element: HTMLElement): boolean {
-  return !!element.ownerDocument?.querySelector("article, main")
-}
-
-export function isDontWalkIntoAndDontTranslateAsChildElement(element: HTMLElement): boolean {
   const dontWalkCustomElement = isCustomDontWalkIntoElement(element)
-  const dontWalkContent = MAIN_CONTENT_IGNORE_TAGS.has(element.tagName)
-    && !isInsideContentContainer(element)
-    && hasContentContainer(element)
   const dontWalkInvalidTag = DONT_WALK_AND_TRANSLATE_TAGS.has(element.tagName)
   const dontWalkCSS
     = window.getComputedStyle(element).display === "none"
@@ -173,7 +160,7 @@ export function isDontWalkIntoAndDontTranslateAsChildElement(element: HTMLElemen
     element.classList.contains(cls),
   )
 
-  if (dontWalkCustomElement || dontWalkContent || dontWalkInvalidTag || dontWalkCSS || dontWalkHidden || dontWalkAriaHidden || dontWalkVisuallyHidden) {
+  if (dontWalkCustomElement || dontWalkInvalidTag || dontWalkCSS || dontWalkHidden || dontWalkAriaHidden || dontWalkVisuallyHidden) {
     return true
   }
 
@@ -244,16 +231,22 @@ export function isTranslatedContentNode(node: Node): boolean {
   return isHTMLElement(node) && (node.classList.contains(BLOCK_CONTENT_CLASS) || node.classList.contains(INLINE_CONTENT_CLASS))
 }
 
+/** The parent element, or the host when `element` is at the top of a shadow root. */
+function parentOrShadowHost(element: HTMLElement): HTMLElement | null {
+  const parent = element.parentElement ?? (element.parentNode instanceof ShadowRoot ? element.parentNode.host : null)
+  return parent && isHTMLElement(parent) ? parent : null
+}
+
 /**
- * Check if an element has an ancestor that should not be walked into
+ * Check if an element has an ancestor that should not be walked into,
+ * following shadow roots out to their hosts
  */
-export function hasNoWalkAncestor(element: HTMLElement): boolean {
-  let current: HTMLElement | null = element.parentElement
-  while (current) {
-    if (isDontWalkIntoButTranslateAsChildElement(current) || isDontWalkIntoAndDontTranslateAsChildElement(current)) {
+export function hasNoWalkAncestor(element: HTMLElement, scope: TranslationScope | null = "full"): boolean {
+  const rule = getSiteContentRule(window.location.hostname)
+  for (let current = parentOrShadowHost(element); current; current = parentOrShadowHost(current)) {
+    if (isDontWalkIntoButTranslateAsChildElement(current) || isDontWalkIntoAndDontTranslateAsChildElement(current, scope, rule)) {
       return true
     }
-    current = current.parentElement
   }
   return false
 }

@@ -78,12 +78,14 @@ export function setUpHostContentTests({ pageTranslation = true } = {}) {
   let ctx: ContentScriptContext | undefined
   /** Each page translation state that the content script sends to the background, oldest first. */
   const stateMessages: boolean[] = []
+  const translationRequests: string[] = []
   /** While set, the background answers translation requests only after it resolves. */
   let heldAnswers: Promise<void> | undefined
 
   beforeEach(() => {
     fakeBrowser.reset()
     stateMessages.length = 0
+    translationRequests.length = 0
     heldAnswers = undefined
     vi.stubGlobal("IntersectionObserver", VisibleIntersectionObserver)
     const removers = [
@@ -94,6 +96,7 @@ export function setUpHostContentTests({ pageTranslation = true } = {}) {
       }),
       onMessage("reportTranslationProgress", () => {}),
       onMessage("enqueueTranslateRequest", async (message) => {
+        translationRequests.push(message.data.text)
         await heldAnswers
         return `translated: ${message.data.text}`
       }),
@@ -111,6 +114,7 @@ export function setUpHostContentTests({ pageTranslation = true } = {}) {
 
   return {
     stateMessages,
+    translationRequests,
     /** Starts the content script through its entry point, the same way the browser does. */
     async start() {
       ctx = new ContentScriptContext("host")

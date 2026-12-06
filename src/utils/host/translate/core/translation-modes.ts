@@ -1,5 +1,5 @@
 import type { Config } from "@/types/config/config"
-import type { TranslationMode } from "@/types/config/translate"
+import type { TranslationMode, TranslationScope } from "@/types/config/translate"
 import type { TransNode } from "@/types/dom"
 import {
   CONTENT_WRAPPER_CLASS,
@@ -8,7 +8,8 @@ import {
   WALKED_ATTRIBUTE,
 } from "../../../constants/dom-labels"
 import { batchDOMOperation } from "../../dom/batch-dom"
-import { isBlockTransNode, isHTMLElement, isTextNode, isTransNode } from "../../dom/filter"
+import { isExcludedByScope } from "../../dom/content-scope"
+import { isBlockTransNode, isHTMLElement, isInlineTransNode, isTextNode, isTransNode } from "../../dom/filter"
 import { unwrapDeepestOnlyHTMLChild } from "../../dom/find"
 import { getOwnerDocument } from "../../dom/node"
 import { extractTextContent } from "../../dom/traversal"
@@ -16,11 +17,12 @@ import { removeTranslatedWrapperWithRestore } from "../dom/translation-cleanup"
 import { insertTranslatedNodeIntoWrapper } from "../dom/translation-insertion"
 import { findPreviousTranslatedWrapperInside } from "../dom/translation-wrapper"
 import { shouldFilterSmallParagraph } from "../filter-small-paragraph"
+import { isParagraphInTargetLanguage } from "../target-language-skip"
 import { prepareTranslationText } from "../text-preparation"
 import { setTranslationDirAndLang } from "../translation-attributes"
 import { createSpinnerInside, getTranslatedTextAndRemoveSpinner } from "../ui/spinner"
 import { isNumericContent } from "../ui/translation-utils"
-import { isTranslatingInWalk, MARK_ATTRIBUTES_REGEX, markTranslatingInWalk, originalContentMap, unmarkTranslatingInWalk } from "./translation-state"
+import { isTranslatingInWalk, MARK_ATTRIBUTES_REGEX, markTranslatingInWalk, originalNodesMap, unmarkTranslatingInWalk } from "./translation-state"
 
 const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g
 
@@ -45,13 +47,14 @@ export async function translateNodes(
   config: Config,
   forceBlockTranslation: boolean = false,
   signal?: AbortSignal,
+  scope: TranslationScope | null = config.translate.page.scope,
 ): Promise<void> {
   const translationMode = config.translate.mode
   if (translationMode === "translationOnly") {
-    await translateNodeTranslationOnlyMode(nodes, walkId, config, toggle, signal)
+    await translateNodeTranslationOnlyMode(nodes, walkId, config, toggle, signal, scope)
   }
   else if (translationMode === "bilingual") {
-    await translateNodesBilingualMode(nodes, walkId, config, toggle, forceBlockTranslation, signal)
+    await translateNodesBilingualMode(nodes, walkId, config, toggle, forceBlockTranslation, signal, scope)
   }
 }
 
@@ -62,6 +65,7 @@ export async function translateNodesBilingualMode(
   toggle: boolean = false,
   forceBlockTranslation: boolean = false,
   signal?: AbortSignal,
+  scope: TranslationScope | null = config.translate.page.scope,
 ): Promise<void> {
   const transNodes = nodes.filter(node => isTransNode(node))
   if (transNodes.length === 0 || signal?.aborted) {
@@ -77,7 +81,7 @@ export async function translateNodesBilingualMode(
     const lastNode = transNodes.at(-1)!
     const targetNode
       = transNodes.length === 1 && isBlockTransNode(lastNode) && isHTMLElement(lastNode)
-        ? unwrapDeepestOnlyHTMLChild(lastNode)
+        ? unwrapDeepestOnlyHTMLChild(lastNode, scope)
         : lastNode
 
     const existedTranslatedWrapper = findPreviousTranslatedWrapperInside(targetNode, walkId)
@@ -88,16 +92,18 @@ export async function translateNodesBilingualMode(
       }
       else {
         unmarkTranslatingInWalk(nodes, walkId)
-        void translateNodesBilingualMode(nodes, walkId, config, toggle, false, signal)
+        void translateNodesBilingualMode(nodes, walkId, config, toggle, forceBlockTranslation, signal, scope)
         return
       }
     }
 
-    const textContent = transNodes.map(node => extractTextContent(node, config)).join("").trim()
+    const textContent = transNodes.map(node => extractTextContent(node, config, scope)).join("").trim()
     if (!textContent || isNumericContent(textContent))
       return
 
     if (shouldFilterSmallParagraph(textContent))
+      return
+    if (isParagraphInTargetLanguage(textContent, config.language.targetCode))
       return
 
     const ownerDoc = getOwnerDocument(targetNode)
@@ -140,12 +146,16 @@ export async function translateNodesBilingualMode(
       return
     }
 
+    const paragraph = transNodes.length === 1 && isHTMLElement(lastNode) ? lastNode : null
+    const container = isTextNode(targetNode) || transNodes.length > 1 ? targetNode.parentElement : targetNode
     await insertTranslatedNodeIntoWrapper(
       translatedWrapperNode,
       targetNode,
       translatedText,
       config.translate.translationNodeStyle,
-      forceBlockTranslation,
+      paragraph ? isBlockTransNode(paragraph) || (forceBlockTranslation && !isInlineTransNode(paragraph)) : forceBlockTranslation,
+      paragraph,
+      container,
     )
   }
   finally {
@@ -159,6 +169,7 @@ export async function translateNodeTranslationOnlyMode(
   config: Config,
   toggle: boolean = false,
   signal?: AbortSignal,
+  scope: TranslationScope | null = config.translate.page.scope,
 ): Promise<void> {
   const isTransNodeAndNotTranslatedWrapper = (node: Node): node is TransNode => {
     if (isHTMLElement(node) && node.classList.contains(CONTENT_WRAPPER_CLASS))
@@ -171,29 +182,25 @@ export async function translateNodeTranslationOnlyMode(
     return
   }
 
-  // snapshot the outer parent element, to prevent lose it if we go to deeper by unwrapDeepestOnlyHTMLChild
-  // test case is:
-  // <div data-testid="test-node">
-  //   <span style={{ display: 'inline' }}>原文</span> // get the outer parent snapshot before go to inner element
-  //   <br />
-  //   <span style={{ display: 'inline' }}>原文</span>
-  //   原文
-  //   <br />
-  //   <span style={{ display: 'inline' }}>原文</span>
-  // </div>,
-  // Only save originalContent when there's no existing translation wrapper
-  // If wrapper exists, we're removing translation and should restore from saved content
-  const outerParentElement = outerTransNodes[0].parentElement
-  const hasExistingWrapper = outerParentElement?.querySelector(`.${CONTENT_WRAPPER_CLASS}`)
-  if (outerParentElement && !originalContentMap.has(outerParentElement) && !hasExistingWrapper) {
-    originalContentMap.set(outerParentElement, outerParentElement.innerHTML)
-  }
-
   let transNodes: TransNode[] = []
   let allChildNodes: ChildNode[] = []
   if (outerTransNodes.length === 1 && isHTMLElement(outerTransNodes[0])) {
-    const unwrappedHTMLChild = unwrapDeepestOnlyHTMLChild(outerTransNodes[0])
+    const unwrappedHTMLChild = unwrapDeepestOnlyHTMLChild(outerTransNodes[0], scope)
     allChildNodes = [...unwrappedHTMLChild.childNodes]
+    const isExcluded = (child: ChildNode) => !!scope && isHTMLElement(child) && isExcludedByScope(child, scope)
+    if (allChildNodes.some(isExcluded)) {
+      // Translate the runs between excluded elements, such as a button in a
+      // paragraph, one by one, so that the excluded elements stay in place.
+      const runs: ChildNode[][] = [[]]
+      for (const child of allChildNodes) {
+        if (isExcluded(child))
+          runs.push([])
+        else
+          runs.at(-1)!.push(child)
+      }
+      await Promise.all(runs.filter(run => run.length).map(run => translateNodeTranslationOnlyMode(run, walkId, config, toggle, signal, scope)))
+      return
+    }
     transNodes = allChildNodes.filter(isTransNodeAndNotTranslatedWrapper)
   }
   else {
@@ -228,23 +235,21 @@ export async function translateNodeTranslationOnlyMode(
         return
       }
       else {
-        // In translationOnly mode, removeTranslatedWrapperWithRestore uses innerHTML to restore content,
-        // which destroys the original DOM nodes and creates new ones. The 'nodes' array still references
-        // the old detached nodes, and targetNode can't reference to the new dom added by innerHTML anymore.
-        // Therefore, by recursively calling translateNodeTranslationOnlyMode here with the
-        // same nodes array, we ensure the translation uses the newly created DOM elements since the
-        // function will re-query and find the correct parent and child nodes from the restored DOM.
+        // Restoring puts the original nodes back once the batched DOM
+        // operation runs; translate them again from the same `nodes`.
         unmarkTranslatingInWalk(nodes, walkId)
-        void translateNodeTranslationOnlyMode(nodes, walkId, config, toggle, signal)
+        void translateNodeTranslationOnlyMode(nodes, walkId, config, toggle, signal, scope)
         return
       }
     }
 
-    const innerTextContent = transNodes.map(node => extractTextContent(node, config)).join("")
+    const innerTextContent = transNodes.map(node => extractTextContent(node, config, scope)).join("")
     if (!innerTextContent.trim() || isNumericContent(innerTextContent))
       return
 
     if (shouldFilterSmallParagraph(innerTextContent))
+      return
+    if (isParagraphInTargetLanguage(innerTextContent, config.language.targetCode))
       return
 
     const cleanTextContent = (content: string): string => {
@@ -255,12 +260,6 @@ export async function translateNodeTranslationOnlyMode(
       cleanedContent = cleanedContent.replace(HTML_COMMENT_RE, " ")
 
       return cleanedContent
-    }
-
-    // Only save originalContent when there's no existing translation wrapper
-    const hasExistingWrapperInParent = parentNode.querySelector(`.${CONTENT_WRAPPER_CLASS}`)
-    if (!originalContentMap.has(parentNode) && !hasExistingWrapperInParent) {
-      originalContentMap.set(parentNode, parentNode.innerHTML)
     }
 
     const getStringFormatFromNode = (node: Element | Text) => {
@@ -324,8 +323,9 @@ export async function translateNodeTranslationOnlyMode(
       const lastChildNode = allChildNodes.at(-1)!
       lastChildNode.parentNode?.insertBefore(translatedWrapperNode, lastChildNode.nextSibling)
 
-      // Remove all original nodes
+      // Remove all original nodes, and keep them for the restore
       allChildNodes.forEach(childNode => childNode.remove())
+      originalNodesMap.set(translatedWrapperNode, allChildNodes)
     })
   }
   finally {

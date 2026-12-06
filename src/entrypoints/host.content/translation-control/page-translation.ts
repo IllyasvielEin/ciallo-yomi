@@ -1,12 +1,15 @@
 import type { Config } from "@/types/config/config"
+import type { TranslationScope } from "@/types/config/translate"
 import { i18n } from "#imports"
 import { toast } from "@/components/toast"
 import { getLocalConfig } from "@/utils/config/storage"
-import { CONTENT_WRAPPER_CLASS } from "@/utils/constants/dom-labels"
+import { CONTENT_WRAPPER_CLASS, PARAGRAPH_ATTRIBUTE, WALKED_ATTRIBUTE } from "@/utils/constants/dom-labels"
+import { PRELOAD_MARGIN_PX, PRELOAD_THRESHOLD, SCROLL_DWELL_MS } from "@/utils/constants/translate"
 import { getRandomUUID } from "@/utils/crypto-polyfill"
 import { hasNoWalkAncestor, isDontWalkIntoAndDontTranslateAsChildElement, isDontWalkIntoButTranslateAsChildElement, isHTMLElement } from "@/utils/host/dom/filter"
 import { deepQueryTopLevelSelector } from "@/utils/host/dom/find"
 import { walkAndLabelElement } from "@/utils/host/dom/traversal"
+import { removeTranslatedWrapperWithRestore } from "@/utils/host/translate/dom/translation-cleanup"
 import { removeAllTranslatedWrapperNodes, translateWalkedElement } from "@/utils/host/translate/node-manipulation"
 import { validateTranslationConfigAndToast } from "@/utils/host/translate/translate-text"
 import { translateTextForPageTitle } from "@/utils/host/translate/translate-variants"
@@ -14,6 +17,7 @@ import { resetTranslationProgress } from "@/utils/host/translate/ui/translation-
 import { getOrCreateWebPageContext } from "@/utils/host/translate/webpage-context"
 import { logger } from "@/utils/logger"
 import { sendMessage } from "@/utils/message"
+import { findHoverParagraph } from "./bind-hover-translation-shortcut"
 
 type SimpleIntersectionOptions = Omit<IntersectionObserverInit, "threshold"> & {
   threshold?: number
@@ -50,18 +54,28 @@ interface IPageTranslationManager {
    * state alone. Paragraphs already in the target language stay as they are.
    */
   toggleParagraphTranslation: (target: Element) => Promise<void>
+
+  /**
+   * Cancels the pending paragraph translations without changing the page,
+   * for a content script that is being replaced.
+   */
+  cancelParagraphTranslations: () => void
 }
 
 export class PageTranslationManager implements IPageTranslationManager {
   private static readonly DEFAULT_INTERSECTION_OPTIONS: SimpleIntersectionOptions = {
     root: null,
-    rootMargin: "600px",
-    threshold: 0.1,
+    rootMargin: `${PRELOAD_MARGIN_PX}px`,
+    threshold: PRELOAD_THRESHOLD,
   }
 
   private isPageTranslating: boolean = false
   private startGeneration = 0
   private intersectionObserver: IntersectionObserver | null = null
+  private dwellTimers = new Map<Element, ReturnType<typeof setTimeout>>()
+  private pendingHoverTranslations = new Map<HTMLElement, AbortController>()
+  /** Paragraphs restored by the hover shortcut; their restored nodes are not new page content. */
+  private hoverRestoredParagraphs = new WeakSet<HTMLElement>()
   private mutationObservers: MutationObserver[] = []
   private walkId: string | null = null
   /** Aborts when the walk ends, so that its pending translations no longer change the page. */
@@ -142,26 +156,28 @@ export class PageTranslationManager implements IPageTranslationManager {
       this.walkId = walkId
       const walkController = new AbortController()
       this.walkController = walkController
-      this.intersectionObserver = new IntersectionObserver(async (entries, observer) => {
+      this.intersectionObserver = new IntersectionObserver((entries, observer) => {
+        if (walkController.signal.aborted)
+          return
         for (const entry of entries) {
-          if (entry.isIntersecting) {
-            if (isHTMLElement(entry.target)) {
-              if (!entry.target.closest(`.${CONTENT_WRAPPER_CLASS}`)) {
-                const currentConfig = await getLocalConfig()
-                if (!currentConfig) {
-                  logger.error("Global config is not initialized")
-                  return
-                }
-                void translateWalkedElement(entry.target, walkId, currentConfig, false, walkController.signal)
-              }
-            }
-            observer.unobserve(entry.target)
+          const { target } = entry
+          if (!entry.isIntersecting) {
+            clearTimeout(this.dwellTimers.get(target))
+            this.dwellTimers.delete(target)
+          }
+          else if (isHTMLElement(target) && !this.dwellTimers.has(target)) {
+            this.dwellTimers.set(target, setTimeout(() => {
+              this.dwellTimers.delete(target)
+              observer.unobserve(target)
+              void this.translateVisibleParagraph(target, walkId, walkController.signal, observer)
+                .catch(error => logger.error("Failed to translate a visible paragraph", error))
+            }, SCROLL_DWELL_MS))
           }
         }
       }, this.intersectionOptions)
 
       // Initialize walkability state for existing elements
-      this.addWalkBlockedElements(document.body)
+      this.addWalkBlockedElements(document.body, config.translate.page.scope)
       await this.observeTopLevelParagraphs(document.body, config)
       if (generation !== this.startGeneration)
         return
@@ -181,8 +197,46 @@ export class PageTranslationManager implements IPageTranslationManager {
     this.stopInternal({ notify: true })
   }
 
-  // TODO(track-a): implement; see IPageTranslationManager.toggleParagraphTranslation.
-  async toggleParagraphTranslation(_target: Element): Promise<void> {}
+  async toggleParagraphTranslation(target: Element): Promise<void> {
+    const paragraph = findHoverParagraph(target)
+    if (!paragraph)
+      return
+
+    const pending = this.pendingHoverTranslations.get(paragraph)
+    pending?.abort()
+    this.pendingHoverTranslations.delete(paragraph)
+
+    // A paragraph split by <br> has a translation for each part.
+    const wrappers = paragraph.querySelectorAll<HTMLElement>(`.${CONTENT_WRAPPER_CLASS}`)
+    wrappers.forEach(removeTranslatedWrapperWithRestore)
+    if (pending || wrappers.length) {
+      this.hoverRestoredParagraphs.add(paragraph)
+      return
+    }
+    this.hoverRestoredParagraphs.delete(paragraph)
+
+    const controller = new AbortController()
+    this.pendingHoverTranslations.set(paragraph, controller)
+    try {
+      const config = await getLocalConfig()
+      if (controller.signal.aborted || !paragraph.isConnected)
+        return
+      if (!config) {
+        toast.error(i18n.t("translation.noApiKey"))
+        return
+      }
+      if (!validateTranslationConfigAndToast(config))
+        return
+
+      const walkId = this.walkId ?? getRandomUUID()
+      walkAndLabelElement(paragraph, walkId, config, null)
+      await translateWalkedElement(paragraph, walkId, config, false, controller.signal, null)
+    }
+    finally {
+      if (this.pendingHoverTranslations.get(paragraph) === controller)
+        this.pendingHoverTranslations.delete(paragraph)
+    }
+  }
 
   async restart(): Promise<void> {
     if (!this.isPageTranslating) {
@@ -194,9 +248,18 @@ export class PageTranslationManager implements IPageTranslationManager {
     await this.start()
   }
 
+  cancelParagraphTranslations(): void {
+    for (const controller of this.pendingHoverTranslations.values())
+      controller.abort()
+    this.pendingHoverTranslations.clear()
+  }
+
   private stopInternal({ notify }: { notify: boolean }): void {
+    this.cancelParagraphTranslations()
+    this.hoverRestoredParagraphs = new WeakSet()
+
     if (!this.isPageTranslating) {
-      console.warn("PageTranslationManager is already inactive")
+      removeAllTranslatedWrapperNodes()
       return
     }
 
@@ -220,10 +283,30 @@ export class PageTranslationManager implements IPageTranslationManager {
       this.intersectionObserver.disconnect()
       this.intersectionObserver = null
     }
+    this.dwellTimers.forEach(timer => clearTimeout(timer))
+    this.dwellTimers.clear()
     this.mutationObservers.forEach(observer => observer.disconnect())
     this.mutationObservers = []
 
     void removeAllTranslatedWrapperNodes()
+  }
+
+  private async translateVisibleParagraph(paragraph: HTMLElement, walkId: string, signal: AbortSignal, observer: IntersectionObserver): Promise<void> {
+    if (!paragraph.isConnected || paragraph.closest(`.${CONTENT_WRAPPER_CLASS}`) || this.pendingHoverTranslations.has(paragraph))
+      return
+
+    const config = await getLocalConfig()
+    if (signal.aborted || this.pendingHoverTranslations.has(paragraph))
+      return
+    if (!config) {
+      logger.error("Global config is not initialized")
+      return
+    }
+    // A paragraph nested in this one waits until it is near the viewport itself.
+    await translateWalkedElement(paragraph, walkId, config, false, signal, undefined, (nested) => {
+      if (!signal.aborted)
+        observer.observe(nested)
+    })
   }
 
   private shouldManageDocumentTitle(): boolean {
@@ -351,29 +434,32 @@ export class PageTranslationManager implements IPageTranslationManager {
 
   private async observeTopLevelParagraphs(container: HTMLElement, existingConfig?: Config): Promise<void> {
     const observer = this.intersectionObserver
-    if (!this.walkId || !observer)
+    const walkId = this.walkId
+    if (!walkId || !observer)
       return
 
     const config = existingConfig ?? await getLocalConfig()
+    if (observer !== this.intersectionObserver)
+      return
     if (!config) {
       logger.error("Global config is not initialized")
       return
     }
 
     // Skip if container has an ancestor that should not be walked into
-    if (hasNoWalkAncestor(container))
+    if (hasNoWalkAncestor(container, config.translate.page.scope))
       return
 
-    walkAndLabelElement(container, this.walkId, config)
+    walkAndLabelElement(container, walkId, config)
     // if container itself has paragraph and the id
-    if (container.hasAttribute("data-jiandao-paragraph") && container.getAttribute("data-jiandao-walked") === this.walkId) {
+    if (container.hasAttribute(PARAGRAPH_ATTRIBUTE) && container.getAttribute(WALKED_ATTRIBUTE) === walkId) {
       observer.observe(container)
       return
     }
 
-    const paragraphs = this.collectParagraphElementsDeep(container, this.walkId)
+    const paragraphs = this.collectParagraphElementsDeep(container, walkId)
     const topLevelParagraphs = paragraphs.filter((el) => {
-      const ancestor = el.parentElement?.closest("[data-jiandao-paragraph]")
+      const ancestor = el.parentElement?.closest(`[${PARAGRAPH_ATTRIBUTE}][${WALKED_ATTRIBUTE}="${CSS.escape(walkId)}"]`)
       // keep it if either:
       //  • no paragraph ancestor at all, or
       //  • the ancestor is *not* inside container
@@ -420,18 +506,18 @@ export class PageTranslationManager implements IPageTranslationManager {
    * Track the same blocked states that the traversal skips, so hidden accordion
    * panels can be re-walked when the site reveals an existing subtree.
    */
-  private isWalkBlockedElement(element: HTMLElement): boolean {
+  private isWalkBlockedElement(element: HTMLElement, scope: TranslationScope): boolean {
     return isDontWalkIntoButTranslateAsChildElement(element)
-      || isDontWalkIntoAndDontTranslateAsChildElement(element)
+      || isDontWalkIntoAndDontTranslateAsChildElement(element, scope)
   }
 
   /**
    * Handle attribute changes and only trigger observation
    * when element transitions from blocked to walkable.
    */
-  private didChangeToWalkable(element: HTMLElement): boolean {
+  private didChangeToWalkable(element: HTMLElement, scope: TranslationScope): boolean {
     const wasWalkBlocked = this.walkBlockedElementsCache.has(element)
-    const isWalkBlockedNow = this.isWalkBlockedElement(element)
+    const isWalkBlockedNow = this.isWalkBlockedElement(element, scope)
 
     // Update cache with current state
     if (isWalkBlockedNow) {
@@ -447,8 +533,8 @@ export class PageTranslationManager implements IPageTranslationManager {
   /**
    * Initialize walkability state for an element and its descendants
    */
-  private addWalkBlockedElements(element: HTMLElement): void {
-    const walkBlockedElements = deepQueryTopLevelSelector(element, el => this.isWalkBlockedElement(el))
+  private addWalkBlockedElements(element: HTMLElement, scope: TranslationScope): void {
+    const walkBlockedElements = deepQueryTopLevelSelector(element, el => this.isWalkBlockedElement(el, scope))
     walkBlockedElements.forEach(el => this.walkBlockedElementsCache.add(el))
   }
 
@@ -472,7 +558,10 @@ export class PageTranslationManager implements IPageTranslationManager {
   }
 
   private async handleMutationRecords(records: MutationRecord[]): Promise<void> {
+    const walkId = this.walkId
     const config = await getLocalConfig()
+    if (!walkId || walkId !== this.walkId)
+      return
     if (!config) {
       logger.error("Global config is not initialized")
       return
@@ -481,8 +570,8 @@ export class PageTranslationManager implements IPageTranslationManager {
     for (const rec of records) {
       if (rec.type === "childList") {
         rec.addedNodes.forEach((node) => {
-          if (isHTMLElement(node)) {
-            this.addWalkBlockedElements(node)
+          if (isHTMLElement(node) && !this.isInHoverRestoredParagraph(node)) {
+            this.addWalkBlockedElements(node, config.translate.page.scope)
             void this.observeTopLevelParagraphs(node, config)
             this.observeIsolatedDescendantsMutations(node)
           }
@@ -490,11 +579,19 @@ export class PageTranslationManager implements IPageTranslationManager {
       }
       else if (this.isWalkabilityAttributeMutation(rec)) {
         const el = rec.target
-        if (isHTMLElement(el) && this.didChangeToWalkable(el)) {
+        if (isHTMLElement(el) && this.didChangeToWalkable(el, config.translate.page.scope)) {
           void this.observeTopLevelParagraphs(el, config)
         }
       }
     }
+  }
+
+  private isInHoverRestoredParagraph(node: HTMLElement): boolean {
+    for (let element: HTMLElement | null = node; element; element = element.parentElement) {
+      if (this.hoverRestoredParagraphs.has(element))
+        return true
+    }
+    return false
   }
 
   private isWalkabilityAttributeMutation(record: MutationRecord): boolean {

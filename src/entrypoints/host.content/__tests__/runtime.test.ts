@@ -22,6 +22,7 @@ const {
     start: ReturnType<typeof vi.fn>
     stop: ReturnType<typeof vi.fn>
     restart: ReturnType<typeof vi.fn>
+    cancelParagraphTranslations: ReturnType<typeof vi.fn>
   }>,
   mockBindTranslationShortcutKey: vi.fn(),
   mockDetectPageLanguageLightweight: vi.fn(),
@@ -84,6 +85,8 @@ vi.mock("../translation-control/page-translation", () => ({
     restart = vi.fn(async () => {
       this.isActive = true
     })
+
+    cancelParagraphTranslations = vi.fn()
 
     constructor() {
       managerInstances.push(this)
@@ -165,6 +168,8 @@ describe("bootstrapHostContent translation entry points", () => {
     expect(messageHandlers.size).toBe(0)
     for (const cleanup of cleanups)
       expect(cleanup).toHaveBeenCalledOnce()
+    // A paragraph translation still waiting for its answer must not change the page after the update.
+    expect(managerInstances[0].cancelParagraphTranslations).toHaveBeenCalledOnce()
   })
 
   it("accepts translation requests while the shortcut read is pending", async () => {

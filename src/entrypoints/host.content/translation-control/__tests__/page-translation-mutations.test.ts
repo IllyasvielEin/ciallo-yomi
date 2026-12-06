@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DEFAULT_CONFIG } from "@/utils/constants/config"
+import { SCROLL_DWELL_MS } from "@/utils/constants/translate"
 import { PageTranslationManager } from "../page-translation"
 
 const {
@@ -109,16 +110,27 @@ class MockIntersectionObserver {
 
   constructor(
     private readonly callback: IntersectionObserverCallback,
-    _options?: IntersectionObserverInit,
+    readonly options?: IntersectionObserverInit,
   ) {
     intersectionObservers.push(this)
   }
 
-  async triggerIntersect(target: Element): Promise<void> {
-    await this.callback([{
-      isIntersecting: true,
+  triggerIntersect(target: Element, isIntersecting = true): void {
+    this.callback([{
+      isIntersecting,
       target,
     } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+  }
+}
+
+async function dwellOn(observer: MockIntersectionObserver, element: Element): Promise<void> {
+  vi.useFakeTimers()
+  try {
+    observer.triggerIntersect(element)
+    await vi.advanceTimersByTimeAsync(SCROLL_DWELL_MS)
+  }
+  finally {
+    vi.useRealTimers()
   }
 }
 
@@ -215,6 +227,54 @@ describe("pageTranslationManager mutation re-walk", () => {
     mockSendMessage.mockResolvedValue(undefined)
   })
 
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it("only queues after a continuous viewport dwell", async () => {
+    vi.useFakeTimers()
+    document.body.innerHTML = "<p>Frame text</p>"
+    const paragraph = document.querySelector("p")!
+    const manager = new PageTranslationManager()
+    await manager.start()
+    const [observer] = intersectionObservers
+
+    try {
+      expect(observer.options).toEqual({ root: null, rootMargin: "150px", threshold: 0 })
+      observer.triggerIntersect(paragraph)
+      await vi.advanceTimersByTimeAsync(SCROLL_DWELL_MS - 1)
+      expect(mockTranslateWalkedElement).not.toHaveBeenCalled()
+      observer.triggerIntersect(paragraph, false)
+      await vi.advanceTimersByTimeAsync(SCROLL_DWELL_MS)
+      expect(mockTranslateWalkedElement).not.toHaveBeenCalled()
+      expect(observer.unobserve).not.toHaveBeenCalled()
+
+      observer.triggerIntersect(paragraph)
+      await vi.advanceTimersByTimeAsync(SCROLL_DWELL_MS - 1)
+      expect(mockTranslateWalkedElement).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(mockTranslateWalkedElement).toHaveBeenCalledOnce()
+      expect(observer.unobserve).toHaveBeenCalledExactlyOnceWith(paragraph)
+    }
+    finally {
+      manager.stop()
+    }
+  })
+
+  it.each(["stop", "restart"] as const)("cancels the old dwell on %s", async (action) => {
+    vi.useFakeTimers()
+    document.body.innerHTML = "<p>Frame text</p>"
+    const manager = new PageTranslationManager()
+    await manager.start()
+    intersectionObservers[0].triggerIntersect(document.querySelector("p")!)
+    await manager[action]()
+    await vi.advanceTimersByTimeAsync(SCROLL_DWELL_MS)
+    expect(mockTranslateWalkedElement).not.toHaveBeenCalled()
+    if (manager.isActive)
+      manager.stop()
+  })
+
   it("initializes once when its enabled notification arrives before the background reply", async () => {
     document.body.innerHTML = "<p>Frame text</p>"
     const manager = new PageTranslationManager()
@@ -229,7 +289,7 @@ describe("pageTranslationManager mutation re-walk", () => {
     await echoStart
     const paragraph = document.querySelector("p")!
     for (const observer of intersectionObservers)
-      await observer.triggerIntersect(paragraph)
+      await dwellOn(observer, paragraph)
     const signals = mockTranslateWalkedElement.mock.calls.map(call => call[4] as AbortSignal)
     manager.stop()
 
@@ -394,10 +454,9 @@ describe("pageTranslationManager mutation re-walk", () => {
 
     expect(observer.observe).toHaveBeenCalledWith(panel)
 
-    await observer.triggerIntersect(panel)
-    await flushDomUpdates()
+    await dwellOn(observer, panel)
 
-    expect(mockTranslateWalkedElement).toHaveBeenCalledWith(panel, "walk-id", DEFAULT_CONFIG, false, expect.any(AbortSignal))
+    expect(mockTranslateWalkedElement).toHaveBeenCalledWith(panel, "walk-id", DEFAULT_CONFIG, false, expect.any(AbortSignal), undefined, expect.any(Function))
 
     manager.stop()
   })
@@ -424,10 +483,9 @@ describe("pageTranslationManager mutation re-walk", () => {
 
     expect(observer.observe).toHaveBeenCalledWith(panel)
 
-    await observer.triggerIntersect(panel)
-    await flushDomUpdates()
+    await dwellOn(observer, panel)
 
-    expect(mockTranslateWalkedElement).toHaveBeenCalledWith(panel, "walk-id", DEFAULT_CONFIG, false, expect.any(AbortSignal))
+    expect(mockTranslateWalkedElement).toHaveBeenCalledWith(panel, "walk-id", DEFAULT_CONFIG, false, expect.any(AbortSignal), undefined, expect.any(Function))
 
     manager.stop()
   })
@@ -454,10 +512,9 @@ describe("pageTranslationManager mutation re-walk", () => {
 
     expect(observer.observe).toHaveBeenCalledWith(panel)
 
-    await observer.triggerIntersect(panel)
-    await flushDomUpdates()
+    await dwellOn(observer, panel)
 
-    expect(mockTranslateWalkedElement).toHaveBeenCalledWith(panel, "walk-id", DEFAULT_CONFIG, false, expect.any(AbortSignal))
+    expect(mockTranslateWalkedElement).toHaveBeenCalledWith(panel, "walk-id", DEFAULT_CONFIG, false, expect.any(AbortSignal), undefined, expect.any(Function))
 
     manager.stop()
   })

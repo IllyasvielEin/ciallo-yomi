@@ -30,6 +30,7 @@ vi.mock("@/utils/config/storage", () => ({
 
 const BILINGUAL_CONFIG: Config = {
   ...DEFAULT_CONFIG,
+  language: { ...DEFAULT_CONFIG.language, targetCode: "eng" },
   translate: {
     ...DEFAULT_CONFIG.translate,
     mode: "bilingual" as const,
@@ -38,6 +39,7 @@ const BILINGUAL_CONFIG: Config = {
 
 const TRANSLATION_ONLY_CONFIG: Config = {
   ...DEFAULT_CONFIG,
+  language: { ...DEFAULT_CONFIG.language, targetCode: "eng" },
   translate: {
     ...DEFAULT_CONFIG.translate,
     mode: "translationOnly" as const,
@@ -187,7 +189,7 @@ describe("translate", () => {
         expectNodeLabels(node.children[0], [INLINE_ATTRIBUTE, PARAGRAPH_ATTRIBUTE])
         const wrapper = expectTranslationWrapper(node, "bilingual")
         expect(wrapper).toBe(node.childNodes[0].childNodes[1])
-        expectTranslatedContent(wrapper, INLINE_CONTENT_CLASS)
+        expectTranslatedContent(wrapper, BLOCK_CONTENT_CLASS)
 
         await removeOrShowPageTranslation("bilingual", true)
         expect(node.querySelector(`.${CONTENT_WRAPPER_CLASS}`)).toBeFalsy()
@@ -254,10 +256,10 @@ describe("translate", () => {
       })
     })
     describe("block node -> block node -> inline node", () => {
-      it("bilingual mode: should insert translation wrapper after deepest inline node", async () => {
+      it.each(["span", "a"] as const)("inserts a block translation without a br inside an unwrapped %s", async (Inline) => {
         render(
           <div data-testid="test-node">
-            <div><span style={{ display: "inline" }}>{MOCK_ORIGINAL_TEXT}</span></div>
+            <div><Inline style={{ display: "inline" }}>{MOCK_ORIGINAL_TEXT}</Inline></div>
           </div>,
         )
         const node = screen.getByTestId("test-node")
@@ -268,7 +270,8 @@ describe("translate", () => {
         expectNodeLabels(node.children[0].children[0], [INLINE_ATTRIBUTE, PARAGRAPH_ATTRIBUTE])
         const wrapper = expectTranslationWrapper(node, "bilingual")
         expect(wrapper).toBe(node.childNodes[0].childNodes[0].childNodes[1])
-        expectTranslatedContent(wrapper, INLINE_CONTENT_CLASS)
+        expectTranslatedContent(wrapper, BLOCK_CONTENT_CLASS)
+        expect(wrapper?.querySelector("br")).toBeNull()
 
         await removeOrShowPageTranslation("bilingual", true)
         expect(node.querySelector(`.${CONTENT_WRAPPER_CLASS}`)).toBeFalsy()
@@ -350,7 +353,7 @@ describe("translate", () => {
         expectNodeLabels(node.children[0].children[0], [INLINE_ATTRIBUTE, PARAGRAPH_ATTRIBUTE])
         const wrapper = expectTranslationWrapper(node, "bilingual")
         expect(wrapper).toBe(node.childNodes[0].childNodes[0].childNodes[1])
-        expectTranslatedContent(wrapper, INLINE_CONTENT_CLASS)
+        expectTranslatedContent(wrapper, BLOCK_CONTENT_CLASS)
 
         await removeOrShowPageTranslation("bilingual", true)
         expect(node.querySelector(`.${CONTENT_WRAPPER_CLASS}`)).toBeFalsy()
@@ -394,7 +397,7 @@ describe("translate", () => {
         expectNodeLabels(node.children[0].children[0], [INLINE_ATTRIBUTE, PARAGRAPH_ATTRIBUTE])
         const wrapper = expectTranslationWrapper(node, "bilingual")
         expect(wrapper).toBe(node.childNodes[0].childNodes[2])
-        expectTranslatedContent(wrapper, INLINE_CONTENT_CLASS)
+        expectTranslatedContent(wrapper, BLOCK_CONTENT_CLASS)
 
         await removeOrShowPageTranslation("bilingual", true)
         expect(node.querySelector(`.${CONTENT_WRAPPER_CLASS}`)).toBeFalsy()
@@ -424,7 +427,7 @@ describe("translate", () => {
       })
     })
     describe("block node -> shallow inline node (inline node) -> single inline node + block node", () => {
-      it("bilingual mode: should translate the unwrapped inline parent as a single inline wrapper", async () => {
+      it("bilingual mode: should translate the unwrapped inline parent as a single block wrapper", async () => {
         // historical regression
         render(
           <div data-testid="test-node">
@@ -443,7 +446,7 @@ describe("translate", () => {
         expectNodeLabels(node.children[0].children[1], [BLOCK_ATTRIBUTE, PARAGRAPH_ATTRIBUTE])
         const wrapper = expectTranslationWrapper(node.children[0], "bilingual")
         expect(wrapper).toBe(node.children[0].lastChild)
-        expectTranslatedContent(wrapper, INLINE_CONTENT_CLASS)
+        expectTranslatedContent(wrapper, BLOCK_CONTENT_CLASS)
         expect(node.children[0].querySelectorAll(`.${CONTENT_WRAPPER_CLASS}`)).toHaveLength(1)
 
         await removeOrShowPageTranslation("bilingual", true)
@@ -474,7 +477,7 @@ describe("translate", () => {
       })
     })
     describe("block node -> shallow inline node (inline node) -> inline nodes + block node", () => {
-      it("bilingual mode: should translate the unwrapped inline parent as one inline wrapper", async () => {
+      it("bilingual mode: should translate the unwrapped inline parent as one block wrapper", async () => {
         render(
           <div data-testid="test-node">
             <div style={{ display: "inline" }}>
@@ -494,7 +497,7 @@ describe("translate", () => {
         expectNodeLabels(node.children[0].children[2], [BLOCK_ATTRIBUTE, PARAGRAPH_ATTRIBUTE])
         const wrapper = expectTranslationWrapper(node.children[0], "bilingual")
         expect(wrapper).toBe(node.children[0].lastChild)
-        expectTranslatedContent(wrapper, INLINE_CONTENT_CLASS)
+        expectTranslatedContent(wrapper, BLOCK_CONTENT_CLASS)
         expect(node.children[0].querySelectorAll(`.${CONTENT_WRAPPER_CLASS}`)).toHaveLength(1)
 
         await removeOrShowPageTranslation("bilingual", true)
@@ -659,8 +662,7 @@ describe("translate", () => {
         expectNodeLabels(node, [BLOCK_ATTRIBUTE, PARAGRAPH_ATTRIBUTE])
         const wrapper1 = expectTranslationWrapper(node, "bilingual")
         expect(wrapper1).toBe(node.childNodes[2])
-        // force translate span as inline even it's block node
-        expectTranslatedContent(wrapper1, INLINE_CONTENT_CLASS)
+        expectTranslatedContent(wrapper1, BLOCK_CONTENT_CLASS)
         const wrapper2 = expectTranslationWrapper(node.children[2], "bilingual")
         expect(wrapper2).toBe(node.childNodes[3].childNodes[1])
         expectTranslatedContent(wrapper2, BLOCK_CONTENT_CLASS)
@@ -1056,7 +1058,7 @@ describe("translate", () => {
 
         const wrapper = expectTranslationWrapper(node.children[0], "bilingual")
         expect(wrapper).toBe(node.children[0].lastChild)
-        expectTranslatedContent(wrapper, INLINE_CONTENT_CLASS)
+        expectTranslatedContent(wrapper, BLOCK_CONTENT_CLASS)
         expect(node.children[0].querySelectorAll(`.${CONTENT_WRAPPER_CLASS}`)).toHaveLength(1)
 
         await removeOrShowPageTranslation("bilingual", true)
@@ -1167,7 +1169,7 @@ describe("translate", () => {
       expectNodeLabels(node.children[2], [INLINE_ATTRIBUTE, PARAGRAPH_ATTRIBUTE])
       const wrapper = expectTranslationWrapper(node.children[2], "bilingual")
       expect(wrapper).toBe(node.children[2].lastChild)
-      expectTranslatedContent(wrapper, INLINE_CONTENT_CLASS)
+      expectTranslatedContent(wrapper, BLOCK_CONTENT_CLASS)
 
       await removeOrShowPageTranslation("bilingual", true)
       expect(node.querySelector(`.${CONTENT_WRAPPER_CLASS}`)).toBeFalsy()
@@ -1214,7 +1216,7 @@ describe("translate", () => {
       expectNodeLabels(node.children[0].children[0], [INLINE_ATTRIBUTE, PARAGRAPH_ATTRIBUTE])
       const wrapper = expectTranslationWrapper(node.children[0].children[0], "bilingual")
       expect(wrapper).toBe(node.children[0].children[0].lastChild)
-      expectTranslatedContent(wrapper, INLINE_CONTENT_CLASS)
+      expectTranslatedContent(wrapper, BLOCK_CONTENT_CLASS)
 
       await removeOrShowPageTranslation("bilingual", true)
       expect(node.querySelector(`.${CONTENT_WRAPPER_CLASS}`)).toBeFalsy()
@@ -1236,7 +1238,7 @@ describe("translate", () => {
       expectNodeLabels(node.children[0], [INLINE_ATTRIBUTE, PARAGRAPH_ATTRIBUTE])
       const wrapper = expectTranslationWrapper(node.children[0], "bilingual")
       expect(wrapper).toBe(node.children[0].lastChild)
-      expectTranslatedContent(wrapper, INLINE_CONTENT_CLASS)
+      expectTranslatedContent(wrapper, BLOCK_CONTENT_CLASS)
 
       await removeOrShowPageTranslation("bilingual", true)
       expect(node.querySelector(`.${CONTENT_WRAPPER_CLASS}`)).toBeFalsy()

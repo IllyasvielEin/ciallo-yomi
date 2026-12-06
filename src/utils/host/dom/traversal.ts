@@ -1,4 +1,5 @@
 import type { Config } from "@/types/config/config"
+import type { TranslationScope } from "@/types/config/translate"
 import type { TransNode } from "@/types/dom"
 import {
   BLOCK_ATTRIBUTE,
@@ -7,6 +8,7 @@ import {
   WALKED_ATTRIBUTE,
 } from "@/utils/constants/dom-labels"
 import { FORCE_BLOCK_TAGS } from "@/utils/constants/dom-rules"
+import { getSiteContentRule, isExcludedByScope } from "./content-scope"
 import {
   isCustomForceBlockTranslation,
   isDontWalkIntoAndDontTranslateAsChildElement,
@@ -19,7 +21,7 @@ import {
 
 const NON_NEWLINE_WHITESPACE_RE = /[^\S\n]/
 
-export function extractTextContent(node: TransNode, config: Config): string {
+export function extractTextContent(node: TransNode, config: Config, scope: TranslationScope | null = config.translate.page.scope): string {
   if (isTextNode(node)) {
     const text = node.textContent ?? ""
     const trimmed = text.trim()
@@ -45,7 +47,7 @@ export function extractTextContent(node: TransNode, config: Config): string {
   //   return ''
   // }
 
-  if (isDontWalkIntoAndDontTranslateAsChildElement(node)) {
+  if (isDontWalkIntoAndDontTranslateAsChildElement(node, scope)) {
     return ""
   }
 
@@ -53,7 +55,7 @@ export function extractTextContent(node: TransNode, config: Config): string {
   return childNodes.reduce((text: string, child: Node): string => {
     // TODO: support SVGElement in the future
     if (isTextNode(child) || isHTMLElement(child)) {
-      return text + extractTextContent(child, config)
+      return text + extractTextContent(child, config, scope)
     }
     return text
   }, "")
@@ -63,8 +65,10 @@ export function walkAndLabelElement(
   element: HTMLElement,
   walkId: string,
   config: Config,
+  scope: TranslationScope | null = config.translate.page.scope,
+  rule = getSiteContentRule(window.location.hostname),
 ): { forceBlock: boolean, isInlineNode: boolean } {
-  if (isDontWalkIntoButTranslateAsChildElement(element) || isDontWalkIntoAndDontTranslateAsChildElement(element)) {
+  if (isDontWalkIntoButTranslateAsChildElement(element) || isDontWalkIntoAndDontTranslateAsChildElement(element, scope, rule)) {
     return {
       forceBlock: false,
       isInlineNode: false,
@@ -76,24 +80,18 @@ export function walkAndLabelElement(
   if (element.shadowRoot) {
     for (const child of element.shadowRoot.children) {
       if (isHTMLElement(child)) {
-        walkAndLabelElement(child, walkId, config)
+        walkAndLabelElement(child, walkId, config, scope, rule)
       }
     }
   }
 
   let hasInlineNodeChild = false
   let forceBlock = false
+  // A site's include ancestors are traversal paths only. Their own text and
+  // their inline children must not cause an enclosing paragraph to absorb them.
+  const outsideSiteContent = scope === "main" && rule && !element.closest(rule.include.join(","))
 
-  const validChildNodes = [...element.childNodes].filter((child: ChildNode) => {
-    if (child.nodeType === Node.TEXT_NODE)
-      return true
-    if (isHTMLElement(child)) {
-      return !((isDontWalkIntoButTranslateAsChildElement(child) || isDontWalkIntoAndDontTranslateAsChildElement(child)))
-    }
-    return false
-  })
-
-  for (const child of validChildNodes) {
+  for (const child of element.childNodes) {
     if (child.nodeType === Node.TEXT_NODE) {
       if (child.textContent?.trim()) {
         hasInlineNodeChild = true
@@ -102,7 +100,15 @@ export function walkAndLabelElement(
     }
 
     if (isHTMLElement(child)) {
-      const result = walkAndLabelElement(child, walkId, config)
+      if (scope && isExcludedByScope(child, scope, rule)) {
+        // Translate this part separately if its parent would include the
+        // excluded descendant in an HTML translation request.
+        forceBlock = true
+        continue
+      }
+      if (isDontWalkIntoButTranslateAsChildElement(child) || isDontWalkIntoAndDontTranslateAsChildElement(child, scope, rule))
+        continue
+      const result = walkAndLabelElement(child, walkId, config, scope, rule)
 
       forceBlock = forceBlock || result.forceBlock
 
@@ -110,6 +116,11 @@ export function walkAndLabelElement(
         hasInlineNodeChild = true
       }
     }
+  }
+
+  if (outsideSiteContent) {
+    element.removeAttribute(PARAGRAPH_ATTRIBUTE)
+    return { forceBlock: false, isInlineNode: false }
   }
 
   if (hasInlineNodeChild) {
